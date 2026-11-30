@@ -8,7 +8,8 @@ export default function RestaurantByQuery() {
   const router = useRouter()
   const id = useRouteId('restaurant')
   useEffect(() => {
-    if (!router.isReady || id) return
+    // ?id=<slug> bo'lsa uuid ro'yxatdan qidirilmoqda — kutamiz, ro'yxatga qaytarib yubormaymiz
+    if (!router.isReady || id || router.query.id) return
     const t = setTimeout(() => {
       if (!/\/restaurant\/[^/]+/.test(window.location.pathname)) router.replace('/restaurants/')
     }, 300)
