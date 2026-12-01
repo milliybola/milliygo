@@ -26,6 +26,7 @@ import 'swiper/css'
 import 'react-datepicker/dist/react-datepicker.css'
 import GiftCelebration from '@/features/go/components/GiftCelebration'
 import YandexMetrica from '@/components/common/YandexMetrica'
+import ServerDownBanner from '@/components/common/ServerDownBanner'
 
 export const appFont = Roboto({
   subsets: ['latin', 'latin-ext', 'cyrillic'],
@@ -106,6 +107,7 @@ const App = ({ Component, pageProps }: AppProps) => {
             <QueryClientProvider client={queryClient}>
               <AuthProvider>
                 <NextNProgress color={colors.primary} height={2} options={{ showSpinner: false }} />
+                <ServerDownBanner />
                 <GiftCelebration />
                 <YandexMetrica />
                 <YMaps query={{ apikey: YANDEX_API_KEY, lang: 'uz_UZ' as any }}>

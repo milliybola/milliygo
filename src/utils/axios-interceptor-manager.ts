@@ -3,6 +3,7 @@ import { getCookie, deleteCookie } from 'cookies-next'
 import { getErrorMessage } from '../helpers/get-error-message'
 import { notification } from 'antd'
 import { TOKEN_REFRESH_URL } from '@/constants/env'
+import { isServerDownError, markServerDown } from './serverStatus'
 
 const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
 
@@ -47,6 +48,10 @@ export const globalOnResponseRejected: (_error: AxiosError) => Promise<any> = as
   const messages = getErrorMessage(locale)
 
   const refreshT = localStorage.getItem('refresh_token')
+
+  // Server ishlamayapti (Cloudflare 52x / javobsiz) — sahifa tepasidagi xabar chiqadi (ServerDownBanner).
+  // Internet uzilgan bo'lsa belgilamaymiz: u holatni banner o'zi alohida ko'rsatadi.
+  if (isServerDownError(error) && navigator.onLine) markServerDown()
 
   if (error?.response?.status === 503) {
     const data = error.response.data as any
