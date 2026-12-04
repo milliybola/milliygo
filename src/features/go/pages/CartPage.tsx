@@ -7,7 +7,15 @@ import DeliveryProgressPanel from '../components/DeliveryProgressPanel'
 import { partnerHref } from '../components/PartnerCard'
 import ProductCard from '../components/ProductCard'
 import ProductSheet from '../components/ProductSheet'
-import { cartCount, cartSaving, cartSubtotal, cartsOfType, nextQty, useCart } from '../lib/cart'
+import {
+  cartCount,
+  cartSaving,
+  cartSubtotal,
+  cartsOfType,
+  nextQty,
+  perOrderRoom,
+  useCart,
+} from '../lib/cart'
 import { useMenu } from '../lib/queries'
 import { useQueryParam } from '../lib/route'
 import { useHydrated, useUserLocation } from '../lib/session'
@@ -62,7 +70,10 @@ function LineRow({ cart, line, last }: { cart: PartnerCart; line: CartLine; last
   const unitForQty = line.packaging ? undefined : line.unit
   const inc = () => {
     const next = nextQty(line, line.quantity, 1)
-    if (next === null)
+    const room = perOrderRoom(cart.lines, line)
+    if (next !== null && room !== null && next > room)
+      message.warning(`Bu setni bitta buyurtmada ko'pi bilan ${line.per_order} ta olish mumkin`)
+    else if (next === null)
       message.warning(`Faqat ${formatQty(line.max_quantity ?? 0, unitForQty)} qoldi`)
     else change(next)
   }

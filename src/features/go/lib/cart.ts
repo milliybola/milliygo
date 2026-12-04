@@ -136,7 +136,23 @@ export const setLine = (
     old_price: s.old_price && s.old_price > s.price ? s.old_price + extra : null,
     set_items: s.items,
     options,
+    per_order: s.max_per_order ?? null,
   }
+}
+
+/**
+ * Aksiya seti (bitta buyurtmada N ta): shu qatorga yana nechta sig'adi — boshqa variantli qatorlari ayirilgan.
+ * null — cheklov yo'q.
+ */
+export function perOrderRoom(
+  lines: CartLine[],
+  line: Pick<CartLine, 'key' | 'kind' | 'uuid' | 'per_order'>
+): number | null {
+  if (!line.per_order) return null
+  const others = lines
+    .filter((l) => l.kind === line.kind && l.uuid === line.uuid && l.key !== line.key)
+    .reduce((s, l) => s + l.quantity, 0)
+  return Math.max(0, line.per_order - others)
 }
 
 export const useCart = create<CartState>()(
@@ -151,6 +167,9 @@ export const useCart = create<CartState>()(
         const lines = [...(existing?.lines || [])]
         const idx = lines.findIndex((l) => l.key === line.key)
         const prevQty = idx >= 0 ? lines[idx].quantity : 0
+        // Aksiya seti chegarasi (server ham tekshiradi) — oshib ketmasin
+        const room = perOrderRoom(lines, line)
+        if (room !== null && qty > room) qty = Math.max(room, Math.min(qty, prevQty))
         if (qty <= 0) {
           if (idx >= 0) lines.splice(idx, 1)
         } else if (idx >= 0) {

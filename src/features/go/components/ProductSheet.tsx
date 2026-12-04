@@ -1,6 +1,6 @@
 import { message } from 'antd'
 import { useEffect, useState } from 'react'
-import { productLine, setLine, useCart } from '../lib/cart'
+import { perOrderRoom, productLine, setLine, useCart } from '../lib/cart'
 import { useRequireLocation } from '../lib/session'
 import type { Partner, Product, ProductOptionGroup, ProductSet } from '../lib/types'
 import { dealLabel, freeCount, som } from '../lib/utils'
@@ -43,6 +43,7 @@ export default function ProductSheet({
     line ? s.carts[partner.uuid]?.lines.find((l) => l.key === line.key)?.quantity || 0 : 0
   )
   const setQty = useCart((s) => s.setQty)
+  const lines = useCart((s) => s.carts[partner.uuid]?.lines)
   const requireLocation = useRequireLocation()
   const [qty, setLocal] = useState(1)
 
@@ -70,6 +71,11 @@ export default function ProductSheet({
   const unavailable = product ? !product.is_available : false
   const others = suggestions.filter((s) => s.uuid !== product?.uuid && s.is_available).slice(0, 6)
 
+  // Aksiya seti: bitta buyurtmada ko'pi bilan N ta (barcha variantlari jami)
+  const room = perOrderRoom(lines || [], line)
+  const limitText = `Bu setni bitta buyurtmada ko'pi bilan ${line.per_order} ta olish mumkin`
+  const maxLocal = room === null ? Infinity : hasGroups ? room - inCart : room
+
   const add = () => {
     if (!closed && !requireLocation()) return
     if (closed) {
@@ -82,7 +88,12 @@ export default function ProductSheet({
       return
     }
     // Opsiyali mahsulotda shu variant savatda bo'lsa — ustiga qo'shiladi; oddiyida miqdor almashtiriladi
-    setQty(partner, line, hasGroups ? inCart + qty : qty)
+    const want = hasGroups ? inCart + qty : qty
+    if (room !== null && want > room) {
+      message.warning(limitText)
+      return
+    }
+    setQty(partner, line, want)
     message.success({ content: inCart ? 'Savat yangilandi' : "Savatga qo'shildi", duration: 1.2 })
     onClose()
   }
@@ -110,7 +121,9 @@ export default function ProductSheet({
             <button
               type="button"
               aria-label="Ko'paytirish"
-              onClick={() => setLocal((q) => q + 1)}
+              onClick={() =>
+                qty + 1 > maxLocal ? message.warning(limitText) : setLocal((q) => q + 1)
+              }
               className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] border-0 bg-white text-[#1E293B]"
             >
               <IconPlus size={20} />

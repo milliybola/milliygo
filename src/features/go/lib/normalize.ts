@@ -236,6 +236,7 @@ export function normalizeSet(j: any): ProductSet | null {
       })),
     option_groups: normalizeOptionGroups(j.option_groups),
     is_active: j.is_active !== false,
+    max_per_order: toNum(j.max_per_order) > 0 ? toNum(j.max_per_order) : null,
     start_date: j.start_date ?? null,
     end_date: j.end_date ?? null,
   }

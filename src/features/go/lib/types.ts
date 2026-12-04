@@ -196,6 +196,8 @@ export interface ProductSet {
   /** Mijoz tanlaydigan qismlar: "Sok (2 ta tanlang)", "Sous" */
   option_groups?: ProductOptionGroup[]
   is_active?: boolean
+  /** Bitta buyurtmada ko'pi bilan nechta (aksiya seti: 1); null — cheklovsiz */
+  max_per_order?: number | null
   start_date?: string | null
   end_date?: string | null
 }
@@ -253,6 +255,8 @@ export interface CartLine {
   packaging?: { uuid: string; name: string; multiplier: number }
   /** Qatorda ko'pi bilan nechta (qoldiqdan kelib chiqib), null — cheklanmagan */
   max_quantity?: number | null
+  /** Bitta buyurtmada shu set jami ko'pi bilan nechta (barcha variantli qatorlari), null — cheklanmagan */
+  per_order?: number | null
 }
 
 export interface PartnerCart {
