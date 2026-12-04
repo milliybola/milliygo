@@ -144,6 +144,9 @@ export function normalizeOptionGroups(raw: any): ProductOptionGroup[] {
           name: String(o.name ?? ''),
           price_delta: Math.max(0, toNum(o.price_delta)),
           is_available: o.is_available !== false,
+          product: o.product ? String(o.product) : null,
+          image: absUrl(o.image),
+          is_default: o.is_default === true,
         }))
       if (!g?.uuid || !options.length) return null
       const max = Math.max(1, parseInt(g.max_select, 10) || 1)

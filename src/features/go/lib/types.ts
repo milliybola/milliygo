@@ -110,6 +110,10 @@ export interface ProductOption {
   /** So'mda qo'shimcha narx (0 — bepul) */
   price_delta: number
   is_available: boolean
+  /** Kombo: bog'langan menyu mahsuloti (null — oddiy variant), uning rasmi, oldindan tanlanganmi */
+  product?: string | null
+  image?: string | null
+  is_default?: boolean
 }
 
 /** Tanlov guruhi: min_select >= 1 — majburiy; max_select — ko'pi bilan nechta */

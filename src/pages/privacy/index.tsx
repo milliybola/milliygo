@@ -305,10 +305,11 @@ const PrivacyPage = () => {
               </li>
             </ul>
             <p className="!m-0 text-xs font-medium leading-relaxed text-amber-700">
-              * Hisobingiz o'chirilgandan so'ng, tizimdagi ma'lumotlaringiz, jumladan buyurtmalar
-              tarixi, bonus va chegirmalar butunlay o'chib ketadi va qayta tiklanmaydi.
-              Murojaatingiz kelib tushgan kundan boshlab maksimal 3 ish kuni ichida ma'lumotlar
-              to'liq o'chiriladi.
+              * Hisobingiz o'chirilgandan so'ng unga kirish yopiladi, barcha sessiyalar bekor
+              qilinadi, bonus va chegirmalar o'chib ketadi va qayta tiklanmaydi. Hisob o'chirilganda
+              buyurtmalar tarixi qonun talabi bo'yicha saqlanadi (hisob-kitob va soliq hujjatlari
+              uchun) va boshqa maqsadlarda ishlatilmaydi. Murojaat orqali yuborilgan so'rov 3 ish
+              kuni ichida bajariladi.
             </p>
           </div>
 

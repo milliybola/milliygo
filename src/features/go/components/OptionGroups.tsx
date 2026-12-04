@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import type { ProductOptionGroup, SelectedOption } from '../lib/types'
+import type { ProductOption, ProductOptionGroup, SelectedOption } from '../lib/types'
 import { cx, som } from '../lib/utils'
-import { IconCheck } from '../ui/icons'
+import { IconCheck, IconChevronRight } from '../ui/icons'
+import { Img, Sheet } from '../ui/primitives'
 
 const availableCount = (g: ProductOptionGroup) => g.options.filter((o) => o.is_available).length
 
@@ -15,12 +16,17 @@ const needed = (g: ProductOptionGroup) => Math.min(g.min_select, availableCount(
 /** Majburiy bitta tanlov (o'lcham kabi) — doim biror variant tanlangan bo'ladi */
 const isRequiredSingle = (g: ProductOptionGroup) => g.max_select === 1 && needed(g) >= 1
 
-/** Boshlang'ich tanlov: majburiy bitta tanlovli guruhda birinchi mavjud variant (odatda eng arzoni) */
+/** Kombo uyasi («1-pitsa»): har bir variant menyudagi mahsulotga bog'langan — rasmli tanlash oynasi bilan */
+export const isComboSlot = (g: ProductOptionGroup) =>
+  g.max_select === 1 && g.options.length > 0 && g.options.every((o) => !!o.product)
+
+/** Boshlang'ich tanlov: majburiy bitta tanlovli guruhda hamkor belgilagan standart, bo'lmasa birinchi mavjud variant */
 function defaultPicks(groups: ProductOptionGroup[]): Record<string, string[]> {
   const out: Record<string, string[]> = {}
   for (const g of groups) {
     if (!isRequiredSingle(g)) continue
-    const first = g.options.find((o) => o.is_available)
+    const first =
+      g.options.find((o) => o.is_available && o.is_default) || g.options.find((o) => o.is_available)
     if (first) out[g.uuid] = [first.uuid]
   }
   return out
@@ -34,6 +40,7 @@ export function variantPrices(base: number, groups: ProductOptionGroup[] | undef
   const g = (groups || []).find(
     (x) =>
       isRequiredSingle(x) &&
+      !isComboSlot(x) &&
       new Set(x.options.filter((o) => o.is_available).map((o) => o.price_delta)).size > 1
   )
   if (!g) return []
@@ -111,11 +118,24 @@ export default function OptionGroups({
       .filter((o) => (picked[g.uuid] || []).includes(o.uuid))
       .reduce((sum, o) => sum + o.price_delta, 0)
   const allExtra = groups.reduce((sum, g) => sum + deltaOf(g), 0)
+  const [pickerFor, setPickerFor] = useState<ProductOptionGroup | null>(null)
 
   return (
     <div className="mt-5 space-y-5">
       {groups.map((g) => {
         const chosen = picked[g.uuid] || []
+        if (isComboSlot(g)) {
+          const current = g.options.find((o) => chosen.includes(o.uuid))
+          return (
+            <ComboSlotRow
+              key={g.uuid}
+              group={g}
+              current={current}
+              warn={highlight?.uuid === g.uuid}
+              onOpen={() => setPickerFor(g)}
+            />
+          )
+        }
         const radio = g.max_select === 1
         const full = !radio && chosen.length >= g.max_select
         const warn = highlight?.uuid === g.uuid
@@ -240,6 +260,134 @@ export default function OptionGroups({
           </div>
         )
       })}
+      <ComboPicker
+        group={pickerFor}
+        picked={pickerFor ? picked[pickerFor.uuid] || [] : []}
+        onClose={() => setPickerFor(null)}
+        onPick={(g, uuid) => {
+          if (!(picked[g.uuid] || []).includes(uuid)) onToggle(g, uuid)
+          setPickerFor(null)
+        }}
+      />
     </div>
+  )
+}
+
+/** Kombo uyasi qatori: rasm, uya nomi, tanlangan mahsulot, «Almashtirish» */
+function ComboSlotRow({
+  group,
+  current,
+  warn,
+  onOpen,
+}: {
+  group: ProductOptionGroup
+  current?: ProductOption
+  warn: boolean
+  onOpen: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cx(
+        'flex min-h-[72px] w-full cursor-pointer items-center gap-3 rounded-[16px] border border-solid bg-white px-3 py-2.5 text-left',
+        warn ? 'border-go-red' : 'border-go-line'
+      )}
+    >
+      <Img
+        src={current?.image}
+        alt={current?.name || group.name}
+        className="h-[52px] w-[52px] shrink-0 rounded-full"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.8125rem] font-[600] text-go-muted">{group.name}</span>
+        <span
+          className={cx(
+            'block text-[0.9875rem] font-[800]',
+            current ? 'text-go-ink' : 'text-go-red'
+          )}
+        >
+          {current?.name || 'Tanlang'}
+        </span>
+        {current && current.price_delta > 0 && (
+          <span className="block text-[0.8125rem] font-[700] text-[#9A3412]">
+            +{som(current.price_delta)}
+          </span>
+        )}
+      </span>
+      <span className="flex shrink-0 items-center gap-0.5 text-[0.875rem] font-[700] text-go-green">
+        Almashtirish
+        <IconChevronRight size={18} />
+      </span>
+    </button>
+  )
+}
+
+/** Kombo uyasi uchun rasmli tanlash oynasi */
+function ComboPicker({
+  group,
+  picked,
+  onClose,
+  onPick,
+}: {
+  group: ProductOptionGroup | null
+  picked: string[]
+  onClose: () => void
+  onPick: (g: ProductOptionGroup, optionUuid: string) => void
+}) {
+  return (
+    <Sheet
+      open={!!group}
+      onClose={onClose}
+      title={group ? `${group.name} — tanlang` : ''}
+      width={620}
+    >
+      {group && (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {group.options.map((o) => {
+            const on = picked.includes(o.uuid)
+            return (
+              <button
+                key={o.uuid}
+                type="button"
+                disabled={!o.is_available}
+                aria-pressed={on}
+                onClick={() => onPick(group, o.uuid)}
+                className={cx(
+                  'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-[16px] border-solid px-2 pb-2.5 pt-3 text-center disabled:cursor-not-allowed disabled:opacity-45',
+                  on ? 'border-2 border-go-green bg-[#F0FDF4]' : 'border border-go-line bg-white'
+                )}
+              >
+                {on && (
+                  <span className="absolute right-2 top-2 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-go-green text-white">
+                    <IconCheck size={14} />
+                  </span>
+                )}
+                <Img src={o.image} alt={o.name} className="h-[88px] w-[88px] rounded-full" />
+                <span className="text-[0.875rem] font-[700] leading-tight text-go-ink">
+                  {o.name}
+                </span>
+                <span
+                  className={cx(
+                    'rounded-[8px] px-2 py-0.5 text-[0.75rem] font-[700]',
+                    !o.is_available
+                      ? 'bg-[#F1F5F9] text-go-muted'
+                      : o.price_delta > 0
+                        ? 'bg-[#FFEDD5] text-[#9A3412]'
+                        : 'bg-[#DCFCE7] text-[#166534]'
+                  )}
+                >
+                  {!o.is_available
+                    ? 'Mavjud emas'
+                    : o.price_delta > 0
+                      ? `+${som(o.price_delta)}`
+                      : 'Narxga kiradi'}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </Sheet>
   )
 }
