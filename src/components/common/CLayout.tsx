@@ -5,6 +5,7 @@ import { AuthContext } from '@/features/Account/auth/context/authContext'
 import BottomNav from '@/features/go/layout/BottomNav'
 import GoFooter from '@/features/go/layout/GoFooter'
 import GoHeader from '@/features/go/layout/GoHeader'
+import AssistantWidget from '@/features/go/assistant/AssistantWidget'
 import { useTelegram } from '@/hooks/useTelegram'
 
 const NO_LAYOUT = ['login', 'get-token-my-id', 'register-guide', 'register-contractor']
@@ -22,6 +23,13 @@ function hidesBottomNav(pathname: string, hasId: boolean) {
   if (pathname === '/store' && hasId) return true
   if (pathname.startsWith('/store/')) return true
   return ['/orders/track'].some((p) => pathname === p || pathname.startsWith(p + '/'))
+}
+
+/** AI yordamchi tugmasi: bosh sahifa va ro'yxatlar (restoran, savat, to'lov sahifalarida o'z pastki paneli bor) */
+function showsAssistant(pathname: string, hasId: boolean) {
+  if (hasId) return false
+  const p = pathname.replace(/\/$/, '') || '/'
+  return ['/', '/restaurants', '/store', '/orders', '/favorites', '/search'].includes(p)
 }
 
 const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
@@ -101,6 +109,7 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
       </main>
       <GoFooter />
       {!hideBottom && <BottomNav />}
+      {showsAssistant(pathname, !!query.id) && <AssistantWidget raised={!hideBottom} />}
     </div>
   )
 }
