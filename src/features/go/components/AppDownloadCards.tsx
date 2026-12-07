@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { Page, SectionTitle } from '../ui/primitives'
 
 export const PLAY_MARKET_URL = 'https://play.google.com/store/apps/details?id=uz.milliyapp.milliygo'
-export const APP_STORE_URL = 'https://apps.apple.com/app/id6836199595'
+/** Mamlakat kodi shart: ilova faqat UZ do'konida, kodsiz havola kompyuterda US do'koniga ochilib 404 beradi */
+export const APP_STORE_URL = 'https://apps.apple.com/uz/app/milliygo/id6836199595'
 /** 2026-12-07: App Review'dan o'tdi, sahifa jonli (v1.0.0, iOS 15+) */
 const APP_STORE_LIVE = true
 
