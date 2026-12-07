@@ -3,8 +3,8 @@ import { Page, SectionTitle } from '../ui/primitives'
 
 export const PLAY_MARKET_URL = 'https://play.google.com/store/apps/details?id=uz.milliyapp.milliygo'
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6836199595'
-/** iOS ilova App Store'da chiqqach `true` qiling (2026-11-21: sahifa hali 404 — tekshiruvda) */
-const APP_STORE_LIVE = false
+/** 2026-12-07: App Review'dan o'tdi, sahifa jonli (v1.0.0, iOS 15+) */
+const APP_STORE_LIVE = true
 
 function GooglePlayLogo() {
   return (
