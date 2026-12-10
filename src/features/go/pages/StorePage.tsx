@@ -126,10 +126,24 @@ export default function StorePage({ partnerId }: { partnerId?: string } = {}) {
     [allProducts]
   )
 
+  // MilliyMarket lentasidan kelganda (?product=<uuid>) — shu tovar oynasi bir marta ochiladi
+  const linkedProduct = typeof router.query.product === 'string' ? router.query.product : null
+  const [closedLink, setClosedLink] = useState<string | null>(null)
+  const linkedFound =
+    linkedProduct && closedLink !== linkedProduct
+      ? allProducts.find((p) => p.uuid === linkedProduct) || null
+      : null
+  const shownProduct = product ?? linkedFound
+  const closeProduct = () => {
+    setProduct(null)
+    setClosedLink(linkedProduct)
+  }
+
+  const listPath = partnerQ.data?.shop_kind === 'MARKET' ? '/market/' : '/store/'
   const back = () => {
     if (view.kind !== 'home') setView({ kind: 'home' })
     else if (window.history.length > 1) router.back()
-    else router.push('/store/')
+    else router.push(listPath)
   }
 
   if (!id || partnerQ.isLoading || !hydrated) {
@@ -147,7 +161,7 @@ export default function StorePage({ partnerId }: { partnerId?: string } = {}) {
         title="Do'kon topilmadi"
         subtitle="Havola eskirgan yoki do'kon vaqtincha faol emas."
         action="Do'konlarga qaytish"
-        onAction={() => router.push('/store/')}
+        onAction={() => router.push(listPath)}
       />
     )
   }
@@ -156,9 +170,9 @@ export default function StorePage({ partnerId }: { partnerId?: string } = {}) {
     <>
       <StoreProductSheet
         partner={partner}
-        product={product}
+        product={shownProduct}
         suggestions={allProducts}
-        onClose={() => setProduct(null)}
+        onClose={closeProduct}
         onOpenProduct={setProduct}
       />
       <StoreSearchSheet

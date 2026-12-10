@@ -8,7 +8,7 @@ import { checkServiceArea } from '@/helpers/location-helper'
 import { useNeighborhoods } from '@/hooks/useNeighborhoods'
 import { useLocationStore } from '@/store/useLocationStore'
 import { cartCount, cartsOfType, useCart } from '../lib/cart'
-import { useHydrated, useSession, useUi, useUserLocation } from '../lib/session'
+import { useHydrated, useMarketEnabled, useSession, useUi, useUserLocation } from '../lib/session'
 import { cx } from '../lib/utils'
 import { SUPPORT_PHONE, SUPPORT_PHONE_DISPLAY } from './GoFooter'
 import {
@@ -198,6 +198,7 @@ function useAutoLocate() {
 const NAV = [
   { href: '/restaurants/', label: 'Taomlar', match: ['/restaurants', '/restaurant'] },
   { href: '/store/', label: "Do'konlar", match: ['/store'] },
+  { href: '/market/', label: 'MilliyMarket', match: ['/market'] },
   { href: '/restaurants/?mode=pickup', label: 'Olib ketish', match: [] as string[] },
   { href: '/orders/', label: 'Buyurtmalar', match: ['/orders'] },
 ]
@@ -210,6 +211,8 @@ export default function GoHeader({ hideOnMobile }: { hideOnMobile?: boolean } = 
   useAutoLocate()
 
   const hydrated = useHydrated()
+  const marketOn = useMarketEnabled()
+  const nav = NAV.filter((n) => n.href !== '/market/' || marketOn)
   const path = hydrated ? asPath : pathname
   const isActive = (n: (typeof NAV)[number]) =>
     n.href.includes('mode=pickup')
@@ -301,7 +304,7 @@ export default function GoHeader({ hideOnMobile }: { hideOnMobile?: boolean } = 
           className="mx-auto flex h-12 w-full max-w-[1180px] items-stretch gap-1 px-6"
           aria-label="Asosiy bo'limlar"
         >
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <Link
               key={n.href}
               href={n.href}

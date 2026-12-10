@@ -14,7 +14,16 @@ import {
 import { useFavorite } from '../../lib/favorites'
 import { useHydrated } from '../../lib/session'
 import type { MenuCategory, Partner, Product } from '../../lib/types'
-import { cx, dealBadge, etaRange, formatQty, formatSum, isOpenNow, zoneFor } from '../../lib/utils'
+import {
+  cx,
+  dealBadge,
+  etaRange,
+  formatQty,
+  formatSum,
+  isOpenNow,
+  marketDeliveryLabel,
+  zoneFor,
+} from '../../lib/utils'
 import {
   IconArrowRight,
   IconBack,
@@ -58,6 +67,8 @@ const hasSale = (p: Product) => p.final_price < p.price
 
 /** "20–30 daq" — zona vaqtidan (superapp `_etaOf`) */
 export function storeEta(p: Partner, lat: number | null, lng: number | null): string | null {
+  // MilliyMarket sotuvchisi kun bilan yetkazadi ("Ertaga yetkazadi")
+  if (p.shop_kind === 'MARKET' && p.delivery_days != null) return marketDeliveryLabel(p)
   return etaRange(zoneFor(p, lat, lng)?.estimated_minutes)
 }
 
@@ -128,7 +139,7 @@ export function StoreTopBar({
             <IconHeart size={25} filled={fav} className={fav ? 'text-[#EF4444]' : 'text-[#111]'} />
           </RoundIcon>
           <Link
-            href="/store/"
+            href={partner.shop_kind === 'MARKET' ? '/market/' : '/store/'}
             aria-label="Yopish"
             className="mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EDEEF0] text-[#4B5563] no-underline"
           >

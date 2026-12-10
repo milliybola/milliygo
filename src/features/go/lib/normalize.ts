@@ -2,6 +2,8 @@ import type {
   BaseCategory,
   Courier,
   DeliveryZone,
+  MarketPage,
+  MarketSeller,
   MenuCategory,
   NotificationsPage,
   Order,
@@ -88,6 +90,9 @@ export function normalizePartner(j: any): Partner {
     rating: toNum(j?.rating),
     is_open: j?.is_open === true,
     partner_type: type === 'SHOP' ? 'SHOP' : 'RESTAURANT',
+    shop_kind: type === 'SHOP' && j?.shop_kind === 'MARKET' ? 'MARKET' : 'GROCERY',
+    delivery_days: toNumOrNull(j?.delivery_days),
+    supports_pickup: j?.supports_pickup !== false,
     opening_hours: j?.opening_hours && typeof j.opening_hours === 'object' ? j.opening_hours : null,
     min_order_amount: toNum(j?.min_order_amount),
     free_delivery_threshold: toNum(j?.free_delivery_threshold),
@@ -205,6 +210,34 @@ export function normalizeProduct(j: any, categoryUuid?: string): Product {
   }
 }
 
+export function normalizeMarketSeller(s: any): MarketSeller {
+  return {
+    uuid: String(s?.uuid ?? ''),
+    name: String(s?.name ?? ''),
+    logo: absUrl(s?.logo),
+    rating: toNum(s?.rating),
+    is_open: s?.is_open === true,
+    supports_pickup: s?.supports_pickup === true,
+    delivery_days: toNumOrNull(s?.delivery_days),
+    delivery_time_minutes: toNumOrNull(s?.delivery_time_minutes),
+    delivery_fee: toNum(s?.delivery_fee),
+  }
+}
+
+/** GET /market/products/ → sahifa (sotuvchisi yo'q yoki uuid'siz qatorlar tashlab yuboriladi) */
+export function normalizeMarketPage(body: any): MarketPage {
+  const d = unwrap(body) || {}
+  const rows: any[] = Array.isArray(d?.products) ? d.products : []
+  return {
+    count: toNum(d?.count),
+    page: toNum(d?.page) || 1,
+    hasNext: d?.has_next === true,
+    products: rows
+      .filter((r) => r && r.seller && r.seller.uuid)
+      .map((r) => ({ ...normalizeProduct(r), seller: normalizeMarketSeller(r.seller) })),
+  }
+}
+
 export function normalizePackagings(raw: any): ProductPackaging[] {
   return (Array.isArray(raw) ? raw : [])
     .filter((p: any) => p && p.uuid && toNum(p.multiplier) > 0)
@@ -271,6 +304,7 @@ export function normalizeBaseCategory(c: any): BaseCategory {
     name: String(c?.name ?? ''),
     logo: absUrl(c?.logo),
     category_type: c?.category_type,
+    shop_kind: c?.shop_kind === 'MARKET' ? 'MARKET' : 'GROCERY',
     partner_uuids: (Array.isArray(c?.partners) ? c.partners : []).map((p: any) =>
       String(p?.uuid ?? p)
     ),

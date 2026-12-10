@@ -166,9 +166,11 @@ export default function PartnersListPage({ type }: { type: PartnerType }) {
   const [cat, setCat] = useState<string | null>(null)
   // Filtrlar serverda qo'llanadi (GET /partner/?fast=true&promo=true...); olib ketishda filtr yo'q
   const { filters, setFilters, toggle, serverFilters, hasActive } = usePartnerFilters(pickup)
-  const partnersQ = usePartners(type, undefined, serverFilters)
+  // «Do'konlar» — faqat oziq-ovqat do'konlari; MilliyMarket sotuvchilari /market/ da
+  const shopKind = isShop ? 'GROCERY' : undefined
+  const partnersQ = usePartners(type, undefined, serverFilters, shopKind)
   const bannersQ = useBanners(type)
-  const catsQ = useBaseCategories(type)
+  const catsQ = useBaseCategories(type, shopKind)
 
   const banners = useMemo(() => bannersQ.data || [], [bannersQ.data])
   const categories = useMemo(() => catsQ.data || [], [catsQ.data])

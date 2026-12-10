@@ -5,6 +5,7 @@ import {
   normalizeAddress,
   normalizeBanner,
   normalizeBaseCategory,
+  normalizeMarketPage,
   normalizeMenu,
   normalizeNotificationsPage,
   normalizeOrder,
@@ -18,12 +19,15 @@ import {
 import type {
   NotificationsPage,
   BaseCategory,
+  MarketPage,
+  MarketQuery,
   MenuCategory,
   Order,
   Partner,
   PartnerFilters,
   PartnerType,
   ProductSet,
+  ShopKind,
   PublicOrderResult,
   PromoBanner,
   Promotion,
@@ -63,10 +67,14 @@ export async function fetchPartners(
   params: {
     partner_type?: PartnerType
     category?: string
+    /** Do'kon yo'nalishi: GROCERY (Do'konlar) yoki MARKET (MilliyMarket) */
+    shop_kind?: ShopKind
   } & PartnerFilters
 ): Promise<Partner[]> {
   // Faqat yoqilgan filtrlar yuboriladi (?fast=true), o'chirilganlari so'rovga kirmaydi
-  const query = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== false))
+  const query = Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== false && v !== undefined)
+  )
   const res = await request({ url: '/partner/', method: 'get', params: query })
   return listOf(res, 'partners', 'restaurants').map(normalizePartner)
 }
@@ -92,8 +100,15 @@ export async function fetchMenu(
   return normalizeMenu(res)
 }
 
-export async function fetchBaseCategories(partner_type: PartnerType): Promise<BaseCategory[]> {
-  const res = await request({ url: '/base-categories/', method: 'get', params: { partner_type } })
+export async function fetchBaseCategories(
+  partner_type: PartnerType,
+  shop_kind?: ShopKind
+): Promise<BaseCategory[]> {
+  const res = await request({
+    url: '/base-categories/',
+    method: 'get',
+    params: shop_kind ? { partner_type, shop_kind } : { partner_type },
+  })
   return listOf(res, 'categories', 'base_categories')
     .filter(
       (c: any) => c && c.is_active !== false && (!c.category_type || c.category_type === 'main')
@@ -140,6 +155,20 @@ export function fetchPromotions(partnerUuid: string): Promise<Optional<Promotion
         ),
     []
   )
+}
+
+// ── MilliyMarket ─────────────────────────────────────────────────────────
+/** Barcha MilliyMarket sotuvchilari tovarlari bitta lentada (20 tadan, sahifalab) */
+export async function fetchMarketProducts(query: MarketQuery, page = 1): Promise<MarketPage> {
+  const params: Record<string, string | number> = { page }
+  if (query.category) params.category = query.category
+  if (query.q && query.q.trim().length >= 2) params.q = query.q.trim()
+  if (query.pickup) params.pickup = 'true'
+  if (query.discount) params.discount = 'true'
+  if (query.sort && query.sort !== 'popular') params.sort = query.sort
+  if (query.seller) params.seller = query.seller
+  const res = await request({ url: '/market/products/', method: 'get', params })
+  return normalizeMarketPage(res)
 }
 
 // ── Qidiruv ──────────────────────────────────────────────────────────────

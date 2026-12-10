@@ -44,6 +44,11 @@ const optionsPrice = (options: SelectedOption[]) =>
   options.reduce((sum, o) => sum + o.price_delta, 0)
 
 /** Tanlov guruhi bor mahsulot/set savatga tanlovsiz qo'shilmaydi — mahsulot oynasi ochiladi */
+/** Olib ketish mumkinmi: restoranlar avvalgidek; do'kon — faqat tarifi ruxsat bersa (supports_pickup) */
+export function canPickup(partner: Pick<Partner, 'partner_type' | 'supports_pickup'>): boolean {
+  return partner.partner_type !== 'SHOP' || partner.supports_pickup === true
+}
+
 export const hasOptionGroups = (x: { option_groups?: ProductOptionGroup[] }) =>
   (x.option_groups || []).some((g) => g.options.some((o) => o.is_available))
 
@@ -180,10 +185,9 @@ export const useCart = create<CartState>()(
         if (!lines.length) {
           delete carts[partner.uuid]
         } else {
-          const mode =
-            partner.partner_type === 'SHOP'
-              ? 'DELIVERY'
-              : existing?.mode || get().preferredMode[partner.uuid] || 'DELIVERY'
+          const mode = canPickup(partner)
+            ? existing?.mode || get().preferredMode[partner.uuid] || 'DELIVERY'
+            : 'DELIVERY'
           carts[partner.uuid] = {
             ...(existing || {}),
             partner,
@@ -213,7 +217,7 @@ export const useCart = create<CartState>()(
       },
 
       setMode: (partner, mode) => {
-        const m: OrderMode = partner.partner_type === 'SHOP' ? 'DELIVERY' : mode
+        const m: OrderMode = canPickup(partner) ? mode : 'DELIVERY'
         const preferredMode = { ...get().preferredMode, [partner.uuid]: m }
         const cart = get().carts[partner.uuid]
         if (!cart) return set({ preferredMode })

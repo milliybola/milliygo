@@ -12,12 +12,12 @@ import RateCourierPrompt from '../components/RateCourierPrompt'
 import { LocationCard } from '../layout/GoHeader'
 import { SUPPORT_TELEGRAM } from '../layout/GoFooter'
 import { useBanners, useOrders, usePartners } from '../lib/queries'
-import { useUi, useUserLocation } from '../lib/session'
+import { useMarketEnabled, useUi, useUserLocation } from '../lib/session'
 import type { Partner } from '../lib/types'
 import { isOpenNow, zoneFor } from '../lib/utils'
 import {
   IconArrowRight,
-  IconBasket,
+  IconBag,
   IconBellRing,
   IconChat,
   IconChevronRight,
@@ -165,12 +165,6 @@ const UPCOMING: { title: string; subtitle: string; icon: ReactNode; color: strin
     color: '#D97706',
   },
   {
-    title: 'MilliyGo Market',
-    subtitle: 'Oziq-ovqat va uy mollari 15 daqiqada',
-    icon: <IconBasket size={21} />,
-    color: '#16A34A',
-  },
-  {
     title: 'Dorixona 24/7',
     subtitle: 'Retseptli va tezkor dorilar yetkazish',
     icon: <IconPill size={21} />,
@@ -235,6 +229,7 @@ function RestaurantsNearby({
 export default function HomePage() {
   const { lat, lng, hasLocation } = useUserLocation()
   const setLocationOpen = useUi((s) => s.setLocationOpen)
+  const marketOn = useMarketEnabled()
   const { neighborhoods } = useNeighborhoods()
   const partnersQ = usePartners()
   const bannersQ = useBanners()
@@ -242,7 +237,7 @@ export default function HomePage() {
 
   const all = partnersQ.data || []
   const restaurants = all.filter((p) => p.partner_type === 'RESTAURANT')
-  const shops = all.filter((p) => p.partner_type === 'SHOP')
+  const shops = all.filter((p) => p.partner_type === 'SHOP' && p.shop_kind !== 'MARKET')
   const banners = bannersQ.data || []
   const promoIds = new Set(banners.map((b) => b.partner?.uuid).filter(Boolean) as string[])
   const outsideArea =
@@ -309,6 +304,32 @@ export default function HomePage() {
             accent="#EF4444"
           />
         </div>
+        {marketOn && (
+          <Link
+            href="/market/"
+            className="group mt-3 flex items-center gap-3 rounded-[20px] bg-gradient-to-r from-[#EEF2FF] to-[#F5F3FF] px-4 py-3.5 no-underline lg:mt-4 lg:px-5"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white text-[#4F46E5] shadow-[0_2px_8px_rgba(79,70,229,0.12)]">
+              <IconBag size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="text-[1.0625rem] font-[900] tracking-[-0.4px] text-[#111] lg:text-[1.25rem]">
+                  MilliyMarket
+                </span>
+                <span className="rounded-[7px] bg-[#4F46E5] px-1.5 py-[2px] text-[0.656rem] font-[800] text-white">
+                  Yangi
+                </span>
+              </span>
+              <span className="mt-0.5 block truncate text-[0.781rem] font-[500] text-[#4B5563] lg:text-[0.875rem]">
+                Telefon, aksessuar, kiyim va boshqa tovarlar
+              </span>
+            </span>
+            <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#4F46E5] transition-transform group-hover:translate-x-0.5">
+              <IconChevronRight size={21} />
+            </span>
+          </Link>
+        )}
         {active.length > 0 && (
           <div className="mt-3">
             <ActiveOrdersStrip orders={active} />
@@ -368,7 +389,7 @@ export default function HomePage() {
           )}
           <RestaurantsNearby restaurants={restaurants} promoIds={promoIds} lat={lat} lng={lng} />
           <NearbySection
-            title="Do'konlar va marketlar"
+            title="Do'konlar"
             partners={shops}
             promoIds={promoIds}
             href="/store/"

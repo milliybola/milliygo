@@ -143,3 +143,13 @@ export function useRequireLocation() {
     return false
   }
 }
+
+/**
+ * MilliyMarket hali ommaga ochilmagan: faqat maxfiy havola (/market/?preview=milliy) bir marta
+ * ochilgan qurilmada ko'rinadi. ?preview=off — o'chiradi. Ommaga ochilganda shu hook true qaytaradi.
+ */
+export const MARKET_PREVIEW_KEY = 'go_market_preview'
+export const MARKET_PREVIEW_CODE = 'milliy'
+export function useMarketEnabled(): boolean {
+  return useStorageValue(MARKET_PREVIEW_KEY) === '1'
+}

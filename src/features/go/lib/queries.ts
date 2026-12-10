@@ -1,7 +1,14 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   fetchBanners,
   fetchBaseCategories,
+  fetchMarketProducts,
   deleteNotification,
   fetchMenu,
   fetchNotifications,
@@ -18,18 +25,20 @@ import {
 } from './api'
 import { useSession, useUserLocation } from './session'
 import { isOrderActive, sortByNewest } from './status'
-import type { PartnerFilters, PartnerType } from './types'
+import type { MarketQuery, PartnerFilters, PartnerType, ShopKind } from './types'
 
 const MIN = 60 * 1000
 
 export const usePartners = (
   partner_type?: PartnerType,
   category?: string,
-  filters: PartnerFilters = {}
+  filters: PartnerFilters = {},
+  shop_kind?: ShopKind
 ) =>
   useQuery({
-    queryKey: ['go', 'partners', partner_type || 'ALL', category || '', filters],
-    queryFn: () => fetchPartners({ partner_type, category: category || undefined, ...filters }),
+    queryKey: ['go', 'partners', partner_type || 'ALL', category || '', filters, shop_kind || ''],
+    queryFn: () =>
+      fetchPartners({ partner_type, category: category || undefined, shop_kind, ...filters }),
     staleTime: 2 * MIN,
     // Filtr almashganda ro'yxat yo'qolib qolmasligi uchun avvalgi natija ko'rsatib turiladi
     placeholderData: keepPreviousData,
@@ -80,11 +89,23 @@ export const useBanners = (partner_type?: PartnerType) =>
     staleTime: 5 * MIN,
   })
 
-export const useBaseCategories = (partner_type: PartnerType) =>
+export const useBaseCategories = (partner_type: PartnerType, shop_kind?: ShopKind) =>
   useQuery({
-    queryKey: ['go', 'base-categories', partner_type],
-    queryFn: () => fetchBaseCategories(partner_type),
+    queryKey: ['go', 'base-categories', partner_type, shop_kind || ''],
+    queryFn: () => fetchBaseCategories(partner_type, shop_kind),
     staleTime: 10 * MIN,
+  })
+
+/** MilliyMarket lentasi: filtr o'zgarsa boshidan, «Yana ko'rsatish» — keyingi sahifa */
+export const useMarketProducts = (query: MarketQuery, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: ['go', 'market', query],
+    queryFn: ({ pageParam }) => fetchMarketProducts(query, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
+    enabled,
+    staleTime: 2 * MIN,
+    placeholderData: keepPreviousData,
   })
 
 export function useOrders(opts?: { poll?: boolean }) {

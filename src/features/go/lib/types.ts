@@ -5,6 +5,8 @@
  */
 
 export type PartnerType = 'RESTAURANT' | 'SHOP'
+/** Do'kon yo'nalishi: oziq-ovqat do'koni yoki MilliyMarket (ovqat bo'lmagan tovarlar) */
+export type ShopKind = 'GROCERY' | 'MARKET'
 export type OrderMode = 'DELIVERY' | 'PICKUP'
 
 export interface OpeningHours {
@@ -54,6 +56,12 @@ export interface Partner {
   rating: number
   is_open: boolean
   partner_type: PartnerType
+  /** Faqat do'kon uchun ma'noli; restoranda doim GROCERY */
+  shop_kind: ShopKind
+  /** MilliyMarket: sotuvchi necha kunda yetkazadi (0 — bugun, 1 — ertaga). null — daqiqada */
+  delivery_days: number | null
+  /** Tarif bo'yicha olib ketish mumkinmi (eski API'da maydon yo'q — true) */
+  supports_pickup: boolean
   opening_hours?: OpeningHours | null
   min_order_amount: number
   free_delivery_threshold: number
@@ -166,6 +174,42 @@ export interface Product {
   stock_quantity: number | null
 }
 
+/** MilliyMarket lentasidagi tovar sotuvchisi (GET /market/products/ → seller) */
+export interface MarketSeller {
+  uuid: string
+  name: string
+  logo: string | null
+  rating: number
+  is_open: boolean
+  supports_pickup: boolean
+  /** 0 — bugun, 1 — ertaga, N — N kunda; null — daqiqada (delivery_time_minutes) */
+  delivery_days: number | null
+  delivery_time_minutes: number | null
+  delivery_fee: number
+}
+
+export interface MarketProduct extends Product {
+  seller: MarketSeller
+}
+
+export interface MarketPage {
+  count: number
+  page: number
+  hasNext: boolean
+  products: MarketProduct[]
+}
+
+export type MarketSort = 'popular' | 'cheap' | 'expensive' | 'new'
+
+export interface MarketQuery {
+  category?: string | null
+  q?: string
+  pickup?: boolean
+  discount?: boolean
+  sort?: MarketSort
+  seller?: string
+}
+
 export type ProductUnit = 'PIECE' | 'KG'
 
 /** Qadoq (quti): `multiplier` dona (yoki kg) ichida, `price` — 1 qadoq narxi */
@@ -217,6 +261,7 @@ export interface BaseCategory {
   name: string
   logo: string | null
   category_type?: string
+  shop_kind?: ShopKind
   partner_uuids: string[]
 }
 

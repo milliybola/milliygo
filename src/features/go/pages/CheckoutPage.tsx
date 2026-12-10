@@ -8,7 +8,7 @@ import { checkServiceArea } from '@/helpers/location-helper'
 import { useNeighborhoods } from '@/hooks/useNeighborhoods'
 import { useLocationStore } from '@/store/useLocationStore'
 import { createOrder, fetchAddresses, type CreateOrderPayload } from '../lib/api'
-import { cartSaving, cartSubtotal, useCart } from '../lib/cart'
+import { canPickup, cartSaving, cartSubtotal, useCart } from '../lib/cart'
 import { usePartner } from '../lib/queries'
 import { useQueryParam } from '../lib/route'
 import { useHydrated, useSession, useUi, useUserLocation } from '../lib/session'
@@ -106,7 +106,9 @@ export default function CheckoutPage() {
   }, [profile?.phone_number])
 
   const isShop = partner?.partner_type === 'SHOP'
-  const pickup = !isShop && cart?.mode === 'PICKUP'
+  // Do'kon: olib ketish faqat tarifi ruxsat bersa (MilliyMarket va oziq-ovqat do'konlari)
+  const pickupAllowed = !!partner && canPickup(partner)
+  const pickup = pickupAllowed && cart?.mode === 'PICKUP'
   const sum = cartSubtotal(cart)
   const saving = cartSaving(cart)
   const zone = partner ? zoneFor(partner, lat, lng) : null
@@ -382,7 +384,7 @@ export default function CheckoutPage() {
         <div className="mx-auto flex h-14 w-full max-w-[720px] items-center gap-1 px-1.5 lg:max-w-[760px] lg:px-4">
           <BackButton fallback="/cart/" />
           <div className="min-w-0 flex-1 text-center">
-            {isShop ? (
+            {!pickupAllowed ? (
               <span className="text-[1.125rem] font-[700] text-[#111]">
                 Buyurtmani rasmiylashtirish
               </span>

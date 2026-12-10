@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { useMarketEnabled } from '../lib/session'
 import { Logo } from './GoHeader'
 
 export const SUPPORT_PHONE = '+998904969007'
@@ -6,6 +7,7 @@ export const SUPPORT_PHONE_DISPLAY = '+998 90 496 90 07'
 export const SUPPORT_TELEGRAM = 'https://t.me/MilliyAppAdmin'
 
 export default function GoFooter() {
+  const marketOn = useMarketEnabled()
   return (
     <footer className="mt-10 hidden border-0 border-t border-solid border-go-line bg-white lg:block">
       <div className="mx-auto grid w-full max-w-[720px] grid-cols-4 gap-8 px-6 py-10 text-[0.875rem] lg:max-w-[1180px]">
@@ -24,6 +26,11 @@ export default function GoFooter() {
           <Link href="/store/" className="text-go-muted no-underline hover:text-go-green">
             Do&apos;konlar
           </Link>
+          {marketOn && (
+            <Link href="/market/" className="text-go-muted no-underline hover:text-go-green">
+              MilliyMarket
+            </Link>
+          )}
           <Link
             href="/restaurants/?mode=pickup"
             className="text-go-muted no-underline hover:text-go-green"

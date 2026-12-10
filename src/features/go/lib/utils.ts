@@ -340,3 +340,15 @@ export function timeAgo(date: Date | null | undefined, now: Date = new Date()): 
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`
 }
+
+/** MilliyMarket sotuvchisi qachon yetkazadi: 0 — bugun, 1 — ertaga, N — N kunda; null — daqiqada */
+export function marketDeliveryLabel(s: {
+  delivery_days: number | null
+  delivery_time_minutes?: number | null
+}): string | null {
+  const d = s.delivery_days
+  if (d == null) return s.delivery_time_minutes ? `${s.delivery_time_minutes} daqiqada` : null
+  if (d === 0) return 'Bugun yetkazadi'
+  if (d === 1) return 'Ertaga yetkazadi'
+  return `${d} kunda yetkazadi`
+}
