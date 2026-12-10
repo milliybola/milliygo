@@ -687,19 +687,11 @@ export function StoreProductSheet({
   )
 }
 
-function StoreProductBody({
-  partner,
-  product: item,
-  suggestions,
-  onClose,
-  onOpenProduct,
-}: {
-  partner: Partner
-  product: Product
-  suggestions: Product[]
-  onClose: () => void
-  onOpenProduct: (p: Product) => void
-}) {
+/**
+ * Tovarni savatga qo'shish holati: variantlar, qadoq (quti), miqdor.
+ * Do'kon oynasi (StoreProductBody) va MilliyMarket tovar sahifasi umumiy ishlatadi.
+ */
+export function useProductPurchase(partner: Partner, item: Product) {
   const groups = item.option_groups
   const hasGroups = groups.length > 0
   const { picked, toggle, selected, valid, missing } = useOptionSelection(groups, item.uuid)
@@ -710,6 +702,7 @@ function StoreProductBody({
   })
   const pack =
     (packSel.key === item.uuid && item.packagings.find((p) => p.uuid === packSel.uuid)) || null
+  const setPack = (uuid: string | null) => setPackSel({ key: item.uuid, uuid })
   const line = productLine(item, selected, pack)
   const count = useLineQty(partner.uuid, line.key)
   const anyCount = useProductQty(partner.uuid, item.uuid)
@@ -726,7 +719,173 @@ function StoreProductBody({
     }
     setQty(partner, line, next)
   }
-  const open = isOpenNow(partner)
+  return {
+    partner,
+    item,
+    groups,
+    hasGroups,
+    picked,
+    toggle,
+    selected,
+    valid,
+    missing,
+    pack,
+    setPack,
+    line,
+    count,
+    anyCount,
+    qtyShown,
+    bump,
+    open: isOpenNow(partner),
+  }
+}
+
+export type ProductPurchase = ReturnType<typeof useProductPurchase>
+
+/** "Qanday olasiz?" — dona / kg yoki qadoq (quti) tanlovi */
+export function PackagingPicker({ p }: { p: ProductPurchase }) {
+  const { item, pack } = p
+  return (
+    <>
+      {item.packagings.length > 0 && item.is_available && (
+        <div className="px-4 pt-4">
+          <div className="text-[1rem] font-[800] text-[#111]">Qanday olasiz?</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[null, ...item.packagings].map((pk) => {
+              const on = (pk?.uuid ?? null) === (pack?.uuid ?? null)
+              const price = productLine(item, [], pk).price
+              return (
+                <button
+                  key={pk?.uuid ?? 'base'}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => p.setPack(pk?.uuid ?? null)}
+                  className="cursor-pointer rounded-[14px] border-2 border-solid px-3.5 py-2 text-left"
+                  style={{
+                    borderColor: on ? '#16A34A' : 'transparent',
+                    background: on ? '#F0FDF4' : S.tile,
+                  }}
+                >
+                  <span className="block text-[0.9375rem] font-[800] text-[#111]">
+                    {pk
+                      ? `${pk.name} · ${formatQty(pk.multiplier)} ${item.unit === 'KG' ? 'kg' : 'dona'}`
+                      : item.unit === 'KG'
+                        ? 'Kilogramm'
+                        : 'Dona'}
+                  </span>
+                  <span className="block text-[0.8125rem] font-[600]" style={{ color: S.muted }}>
+                    {formatSum(price)} so&apos;m{!pk && item.unit === 'KG' ? ' / kg' : ''}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Variant guruhlari (o'lcham, rang, sous...) */
+export function ProductOptionsBlock({ p }: { p: ProductPurchase }) {
+  const { hasGroups, groups, picked, toggle, line, selected } = p
+  return (
+    <>
+      {hasGroups && (
+        <div className="px-4">
+          <OptionGroups
+            groups={groups}
+            picked={picked}
+            onToggle={toggle}
+            basePrice={line.price - selected.reduce((sum, o) => sum + o.price_delta, 0)}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** "Savatga" tugmasi / "− N +" (yopiq, tugagan, tanlov to'ldirilmagan holatlari bilan) */
+export function BuyControl({ p, className }: { p: ProductPurchase; className?: string }) {
+  const { open, item, hasGroups, valid, bump, missing, count, qtyShown } = p
+  return (
+    <div className={cx('h-[54px] w-[170px] shrink-0', className)}>
+      {!open ? (
+        <div
+          className="flex h-full items-center justify-center rounded-[18px] font-[700]"
+          style={{ background: S.tile, color: S.muted }}
+        >
+          Do&apos;kon yopiq
+        </div>
+      ) : !item.is_available ? (
+        <div
+          className="flex h-full items-center justify-center rounded-[18px] font-[700]"
+          style={{ background: S.tile, color: S.muted }}
+        >
+          Tugagan
+        </div>
+      ) : hasGroups ? (
+        <button
+          type="button"
+          onClick={() =>
+            valid ? bump(1) : message.warning(`«${missing?.name}» bo'yicha tanlovni to'ldiring`)
+          }
+          className="h-full w-full cursor-pointer rounded-[18px] border-0 text-[1rem] font-[800] text-[#111]"
+          style={{ background: valid ? S.gold : S.tile, opacity: valid ? 1 : 0.7 }}
+        >
+          {valid ? (count > 0 ? `Savatga (${qtyShown})` : 'Savatga') : 'Tanlang'}
+        </button>
+      ) : count === 0 ? (
+        <button
+          type="button"
+          onClick={() => bump(1)}
+          className="h-full w-full cursor-pointer rounded-[18px] border-0 text-[1rem] font-[800] text-[#111]"
+          style={{ background: S.gold }}
+        >
+          Savatga
+        </button>
+      ) : (
+        <div className="flex h-full items-center rounded-[18px]" style={{ background: S.tile }}>
+          <button
+            type="button"
+            aria-label="Kamaytirish"
+            onClick={() => bump(-1)}
+            className="flex h-12 w-12 cursor-pointer items-center justify-center border-0 bg-transparent text-[#111]"
+          >
+            <IconMinus size={24} />
+          </button>
+          <span className="flex-1 text-center text-[1.0625rem] font-[800] text-[#111]">
+            {qtyShown}
+          </span>
+          <button
+            type="button"
+            aria-label="Ko'paytirish"
+            onClick={() => bump(1)}
+            className="flex h-12 w-12 cursor-pointer items-center justify-center border-0 bg-transparent text-[#111]"
+          >
+            <IconPlus size={24} />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StoreProductBody({
+  partner,
+  product: item,
+  suggestions,
+  onClose,
+  onOpenProduct,
+}: {
+  partner: Partner
+  product: Product
+  suggestions: Product[]
+  onClose: () => void
+  onOpenProduct: (p: Product) => void
+}) {
+  const purchase = useProductPurchase(partner, item)
+  const { pack, line, anyCount } = purchase
   const more = suggestions.filter((p) => p.uuid !== item.uuid).slice(0, 12)
   const desc = item.description.trim()
   const showDesc = !!desc && desc.toLowerCase() !== item.name.toLowerCase()
@@ -788,51 +947,8 @@ function StoreProductBody({
           Faqat {formatQty(item.stock_quantity, item.unit)} qoldi
         </div>
       )}
-      {item.packagings.length > 0 && item.is_available && (
-        <div className="px-4 pt-4">
-          <div className="text-[1rem] font-[800] text-[#111]">Qanday olasiz?</div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {[null, ...item.packagings].map((pk) => {
-              const on = (pk?.uuid ?? null) === (pack?.uuid ?? null)
-              const price = productLine(item, [], pk).price
-              return (
-                <button
-                  key={pk?.uuid ?? 'base'}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setPackSel({ key: item.uuid, uuid: pk?.uuid ?? null })}
-                  className="cursor-pointer rounded-[14px] border-2 border-solid px-3.5 py-2 text-left"
-                  style={{
-                    borderColor: on ? '#16A34A' : 'transparent',
-                    background: on ? '#F0FDF4' : S.tile,
-                  }}
-                >
-                  <span className="block text-[0.9375rem] font-[800] text-[#111]">
-                    {pk
-                      ? `${pk.name} · ${formatQty(pk.multiplier)} ${item.unit === 'KG' ? 'kg' : 'dona'}`
-                      : item.unit === 'KG'
-                        ? 'Kilogramm'
-                        : 'Dona'}
-                  </span>
-                  <span className="block text-[0.8125rem] font-[600]" style={{ color: S.muted }}>
-                    {formatSum(price)} so&apos;m{!pk && item.unit === 'KG' ? ' / kg' : ''}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-      {hasGroups && (
-        <div className="px-4">
-          <OptionGroups
-            groups={groups}
-            picked={picked}
-            onToggle={toggle}
-            basePrice={line.price - selected.reduce((sum, o) => sum + o.price_delta, 0)}
-          />
-        </div>
-      )}
+      <PackagingPicker p={purchase} />
+      <ProductOptionsBlock p={purchase} />
       {more.length > 0 && (
         <>
           <div className="px-4 pb-2.5 pt-[22px] text-[1.375rem] font-[900] tracking-[-0.4px] text-[#111]">
@@ -874,70 +990,7 @@ function StoreProductBody({
               </div>
             )}
           </div>
-          <div className="h-[54px] w-[170px] shrink-0">
-            {!open ? (
-              <div
-                className="flex h-full items-center justify-center rounded-[18px] font-[700]"
-                style={{ background: S.tile, color: S.muted }}
-              >
-                Do&apos;kon yopiq
-              </div>
-            ) : !item.is_available ? (
-              <div
-                className="flex h-full items-center justify-center rounded-[18px] font-[700]"
-                style={{ background: S.tile, color: S.muted }}
-              >
-                Tugagan
-              </div>
-            ) : hasGroups ? (
-              <button
-                type="button"
-                onClick={() =>
-                  valid
-                    ? bump(1)
-                    : message.warning(`«${missing?.name}» bo'yicha tanlovni to'ldiring`)
-                }
-                className="h-full w-full cursor-pointer rounded-[18px] border-0 text-[1rem] font-[800] text-[#111]"
-                style={{ background: valid ? S.gold : S.tile, opacity: valid ? 1 : 0.7 }}
-              >
-                {valid ? (count > 0 ? `Savatga (${qtyShown})` : 'Savatga') : 'Tanlang'}
-              </button>
-            ) : count === 0 ? (
-              <button
-                type="button"
-                onClick={() => bump(1)}
-                className="h-full w-full cursor-pointer rounded-[18px] border-0 text-[1rem] font-[800] text-[#111]"
-                style={{ background: S.gold }}
-              >
-                Savatga
-              </button>
-            ) : (
-              <div
-                className="flex h-full items-center rounded-[18px]"
-                style={{ background: S.tile }}
-              >
-                <button
-                  type="button"
-                  aria-label="Kamaytirish"
-                  onClick={() => bump(-1)}
-                  className="flex h-12 w-12 cursor-pointer items-center justify-center border-0 bg-transparent text-[#111]"
-                >
-                  <IconMinus size={24} />
-                </button>
-                <span className="flex-1 text-center text-[1.0625rem] font-[800] text-[#111]">
-                  {qtyShown}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Ko'paytirish"
-                  onClick={() => bump(1)}
-                  className="flex h-12 w-12 cursor-pointer items-center justify-center border-0 bg-transparent text-[#111]"
-                >
-                  <IconPlus size={24} />
-                </button>
-              </div>
-            )}
-          </div>
+          <BuyControl p={purchase} />
         </div>
       </div>
     </div>

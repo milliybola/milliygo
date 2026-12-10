@@ -93,7 +93,7 @@ function ProductCard({ p }: { p: MarketProduct }) {
   const delivery = marketDeliveryLabel(p.seller)
   return (
     <Link
-      href={`/store/?id=${p.seller.uuid}&product=${p.uuid}`}
+      href={`/market/product/?id=${p.uuid}&seller=${p.seller.uuid}`}
       className="group flex min-w-0 flex-col overflow-hidden rounded-[18px] border border-solid border-go-line2 bg-white no-underline shadow-[0_2px_12px_rgba(17,24,39,0.04)] transition-shadow hover:shadow-[0_6px_20px_rgba(17,24,39,0.08)]"
     >
       <div className="relative bg-[#F4F5F7]">

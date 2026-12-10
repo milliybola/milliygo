@@ -22,6 +22,8 @@ function hidesBottomNav(pathname: string, hasId: boolean) {
   if (pathname.startsWith('/restaurant/') || pathname === '/restaurant') return true
   if (pathname === '/store' && hasId) return true
   if (pathname.startsWith('/store/')) return true
+  // MilliyMarket tovar sahifasi — o'z pastki paneli (narx + "Savatga")
+  if (pathname.startsWith('/market/product')) return true
   return ['/orders/track'].some((p) => pathname === p || pathname.startsWith(p + '/'))
 }
 
@@ -91,7 +93,7 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
     pathname.startsWith('/store/') ||
     // MilliyMarket (o'z FoodHeader sarlavhasi bor)
     pathname === '/market' ||
-    pathname === '/market/'
+    pathname.startsWith('/market/')
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
