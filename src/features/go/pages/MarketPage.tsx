@@ -3,7 +3,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { useBaseCategories, useMarketProducts, usePartners } from '../lib/queries'
 import type { MarketProduct, MarketSort } from '../lib/types'
 import { cx, formatSum, marketDeliveryLabel } from '../lib/utils'
-import { IconBag, IconClose, IconSearch, IconStar, IconTag, IconWalk } from '../ui/icons'
+import {
+  IconBag,
+  IconChevronDown,
+  IconClose,
+  IconSearch,
+  IconSliders,
+  IconStar,
+  IconTag,
+  IconWalk,
+} from '../ui/icons'
 import { Button, Chip, EmptyState, Img, Page, Skeleton } from '../ui/primitives'
 
 const SORTS: { value: MarketSort; label: string }[] = [
@@ -122,26 +131,25 @@ export default function MarketPage() {
   }
 
   return (
-    <div className="pb-10 pt-3 lg:pt-6">
+    <div className="pb-10 pt-2 lg:pt-6">
+      {/* Ixcham tepa: sarlavha + qidiruv (tovarlar birinchi ekranda ko'rinsin) */}
       <Page>
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <h1 className="m-0 text-[1.75rem] font-[900] tracking-[-0.8px] text-go-ink lg:text-[2.125rem]">
-              MilliyMarket
-            </h1>
-            <p className="m-0 mt-0.5 text-[0.875rem] text-go-muted">
-              Telefon, aksessuar, kiyim va uy uchun kerakli narsalar — shahar do&apos;konlaridan
-            </p>
-          </div>
+        <div className="flex items-baseline gap-2">
+          <h1 className="m-0 text-[1.25rem] font-[900] tracking-[-0.5px] text-go-ink lg:text-[1.75rem]">
+            MilliyMarket
+          </h1>
+          <span className="hidden text-[0.875rem] text-go-muted lg:inline">
+            Telefon, aksessuar, kiyim va boshqa tovarlar
+          </span>
         </div>
 
-        <label className="mt-3.5 flex h-[50px] items-center gap-2.5 rounded-[20px] bg-[#F2F3F5] pl-4 pr-2">
-          <IconSearch size={22} className="shrink-0 text-[#4B5563]" />
+        <label className="mt-2 flex h-11 items-center gap-2 rounded-[16px] bg-[#F2F3F5] pl-3.5 pr-1.5">
+          <IconSearch size={20} className="shrink-0 text-[#4B5563]" />
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Telefon, quloqchin, futbolka..."
-            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[0.938rem] font-[500] text-go-ink outline-none placeholder:text-[#8A919C]"
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[0.906rem] font-[500] text-go-ink outline-none placeholder:text-[#8A919C]"
             inputMode="search"
             enterKeyHint="search"
           />
@@ -160,16 +168,16 @@ export default function MarketPage() {
 
       {/* Kategoriyalar */}
       {categoriesQ.isLoading ? (
-        <Page className="mt-4">
+        <Page className="mt-3">
           <div className="flex gap-3">
             {[0, 1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-[84px] w-[72px] shrink-0" />
+              <Skeleton key={i} className="h-[70px] w-[60px] shrink-0" />
             ))}
           </div>
         </Page>
       ) : categories.length > 0 ? (
-        <div className="mx-auto mt-4 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
-          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 lg:px-0">
+        <div className="mx-auto mt-3 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 lg:px-0">
             {categories.map((c) => {
               const on = category === c.uuid
               return (
@@ -178,23 +186,23 @@ export default function MarketPage() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setCategory(on ? null : c.uuid)}
-                  className="flex w-[76px] shrink-0 cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent p-0"
+                  className="flex w-[64px] shrink-0 cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0"
                 >
                   <span
                     className={cx(
-                      'flex h-[64px] w-[64px] items-center justify-center rounded-[20px] transition-colors',
+                      'flex h-[52px] w-[52px] items-center justify-center rounded-[16px] transition-colors',
                       on ? 'bg-go-soft ring-2 ring-go-green' : 'bg-[#F4F5F7]'
                     )}
                   >
                     <Img
                       src={c.logo}
                       alt=""
-                      className="h-11 w-11 bg-transparent [&_img]:object-contain"
+                      className="h-9 w-9 bg-transparent [&_img]:object-contain"
                     />
                   </span>
                   <span
                     className={cx(
-                      'w-full truncate text-center text-[0.75rem] leading-[1.15]',
+                      'w-full truncate text-center text-[0.6875rem] leading-[1.15]',
                       on ? 'font-[800] text-go-green' : 'font-[600] text-[#374151]'
                     )}
                   >
@@ -207,39 +215,47 @@ export default function MarketPage() {
         </div>
       ) : null}
 
-      {/* Sotuvchilar */}
+      {/* Sotuvchilar — ixcham pill'lar */}
       {sellers.length > 0 && (
-        <section className="mt-5">
-          <Page>
-            <h2 className="m-0 text-[1.125rem] font-[800] tracking-[-0.3px] text-go-ink">
-              Sotuvchilar
-            </h2>
-          </Page>
-          <div className="mx-auto mt-2 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
-            <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-4 pb-1 lg:px-0">
-              {sellers.map((s) => (
-                <Link
-                  key={s.uuid}
-                  href={`/store/?id=${s.uuid}`}
-                  className="flex w-[220px] shrink-0 items-center gap-2.5 rounded-[18px] border border-solid border-go-line2 bg-white p-2.5 no-underline transition-shadow hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)]"
-                >
-                  <Img src={s.logo} alt="" className="h-11 w-11 shrink-0 rounded-[14px]" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[0.875rem] font-[800] text-go-ink">{s.name}</div>
-                    <div className="mt-0.5 truncate text-[0.75rem] text-go-muted">
-                      {marketDeliveryLabel(s) || 'Yetkazib beradi'}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
+        <div className="mx-auto mt-3 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 lg:px-0">
+            <span className="shrink-0 text-[0.75rem] font-[700] text-go-muted">Sotuvchilar:</span>
+            {sellers.map((s) => (
+              <Link
+                key={s.uuid}
+                href={`/store/?id=${s.uuid}`}
+                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-solid border-go-line2 bg-white pl-1 pr-3 no-underline hover:bg-go-chip"
+              >
+                <Img src={s.logo} alt="" className="h-7 w-7 shrink-0 rounded-full" />
+                <span className="max-w-[140px] truncate text-[0.8125rem] font-[700] text-go-ink">
+                  {s.name}
+                </span>
+              </Link>
+            ))}
           </div>
-        </section>
+        </div>
       )}
 
-      {/* Filtrlar */}
-      <div className="mx-auto mt-4 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+      {/* Saralash + filtrlar — bitta qator */}
+      <div className="mx-auto mt-2 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
         <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-1.5 lg:px-0">
+          <label className="relative inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-white pl-3 pr-2 text-[0.8125rem] font-[600] text-[#4B5563] shadow-[0_1px_10px_rgba(0,0,0,0.07)]">
+            <IconSliders size={15} />
+            {SORTS.find((x) => x.value === sort)?.label}
+            <IconChevronDown size={16} />
+            <select
+              aria-label="Saralash"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as MarketSort)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            >
+              {SORTS.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <Chip active={pickup} onClick={() => setPickup((v) => !v)} icon={<IconWalk size={16} />}>
             Olib ketsa bo&apos;ladi
           </Chip>
@@ -250,12 +266,6 @@ export default function MarketPage() {
           >
             Chegirmada
           </Chip>
-          <span className="mx-0.5 w-px shrink-0 self-stretch bg-go-line2" aria-hidden />
-          {SORTS.map((s) => (
-            <Chip key={s.value} active={sort === s.value} onClick={() => setSort(s.value)}>
-              {s.label}
-            </Chip>
-          ))}
         </div>
       </div>
 
