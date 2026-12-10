@@ -88,7 +88,10 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
     pathname === '/restaurants/' ||
     // Do'konlar ro'yxati va do'kon sahifasi (o'z tepa paneli bor)
     pathname === '/store' ||
-    pathname.startsWith('/store/')
+    pathname.startsWith('/store/') ||
+    // MilliyMarket (o'z FoodHeader sarlavhasi bor)
+    pathname === '/market' ||
+    pathname === '/market/'
 
   return (
     <div className="flex min-h-screen flex-col bg-white">

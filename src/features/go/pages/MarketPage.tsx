@@ -1,25 +1,30 @@
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
-import { useBaseCategories, useMarketProducts, usePartners } from '../lib/queries'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import FoodHeader from '../components/FoodHeader'
+import PromoCarousel from '../components/PromoCarousel'
+import { useBanners, useBaseCategories, useMarketProducts, usePartners } from '../lib/queries'
 import type { MarketProduct, MarketSort } from '../lib/types'
 import { cx, formatSum, marketDeliveryLabel } from '../lib/utils'
 import {
+  IconArrowRight,
   IconBag,
+  IconCart,
   IconChevronDown,
   IconClose,
+  IconGrid,
   IconSearch,
   IconSliders,
   IconStar,
   IconTag,
   IconWalk,
 } from '../ui/icons'
-import { Button, Chip, EmptyState, Img, Page, Skeleton } from '../ui/primitives'
+import { Button, EmptyState, Img, Page, Skeleton } from '../ui/primitives'
 
-const SORTS: { value: MarketSort; label: string }[] = [
-  { value: 'popular', label: 'Ommabop' },
-  { value: 'cheap', label: 'Arzonroq' },
-  { value: 'expensive', label: 'Qimmatroq' },
-  { value: 'new', label: 'Yangilari' },
+const SORTS: { value: MarketSort; label: string; title: string }[] = [
+  { value: 'popular', label: 'Ommabop', title: 'Mashhur mahsulotlar' },
+  { value: 'cheap', label: 'Arzonroq', title: 'Arzon narxlar' },
+  { value: 'expensive', label: 'Qimmatroq', title: 'Qimmatroq tovarlar' },
+  { value: 'new', label: 'Yangilari', title: 'Yangi tovarlar' },
 ]
 
 function useDebounced<T>(value: T, ms = 350) {
@@ -31,6 +36,57 @@ function useDebounced<T>(value: T, ms = 350) {
   return v
 }
 
+/** Filtr tugmasi — Taomlardagi PartnerFilterBar uslubida */
+function FilterChip({
+  active,
+  onClick,
+  icon,
+  children,
+}: {
+  active?: boolean
+  onClick?: () => void
+  icon?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cx(
+        'flex h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[20px] border-0 px-3.5 text-[0.844rem] font-[600] transition-colors',
+        active ? 'bg-go-green text-white' : 'bg-[#F2F3F5] text-[#1F2937]'
+      )}
+    >
+      {icon}
+      {children}
+    </button>
+  )
+}
+
+/** Banner yo'q bo'lsa — MilliyMarket'ning o'z kirish banneri */
+function MarketHero() {
+  return (
+    <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-br from-[#FFF4CC] via-[#FFF8E1] to-[#FDE68A] px-5 py-5 lg:px-8 lg:py-7">
+      <div className="relative z-[1] max-w-[62%]">
+        <div className="text-[1.25rem] font-[900] leading-[1.15] tracking-[-0.5px] text-[#14281D] lg:text-[1.75rem]">
+          Sizga kerak bo&apos;lgan hamma narsa{' '}
+          <span className="text-go-green">MilliyGo&apos;da!</span>
+        </div>
+        <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-go-gold px-3 py-1.5 text-[0.78rem] font-[800] text-[#14281D]">
+          <IconWalk size={15} /> Yetkazib beradi yoki olib ketasiz
+        </span>
+      </div>
+      <span
+        className="absolute -right-3 bottom-[-18px] flex h-[150px] w-[150px] rotate-[-8deg] items-center justify-center rounded-[36px] bg-go-green text-white shadow-[0_12px_30px_rgba(21,128,61,0.35)] lg:right-10 lg:h-[170px] lg:w-[170px]"
+        aria-hidden
+      >
+        <IconBag size={78} />
+      </span>
+    </div>
+  )
+}
+
 function ProductCard({ p }: { p: MarketProduct }) {
   const hasDiscount = p.final_price < p.price
   const pct = hasDiscount ? Math.round((1 - p.final_price / p.price) * 100) : 0
@@ -38,16 +94,16 @@ function ProductCard({ p }: { p: MarketProduct }) {
   return (
     <Link
       href={`/store/?id=${p.seller.uuid}&product=${p.uuid}`}
-      className="group flex min-w-0 flex-col no-underline"
+      className="group flex min-w-0 flex-col overflow-hidden rounded-[18px] border border-solid border-go-line2 bg-white no-underline shadow-[0_2px_12px_rgba(17,24,39,0.04)] transition-shadow hover:shadow-[0_6px_20px_rgba(17,24,39,0.08)]"
     >
-      <div className="relative">
+      <div className="relative bg-[#F4F5F7]">
         <Img
           src={p.image}
           alt={p.name}
-          className="aspect-[3/4] w-full rounded-[16px] bg-[#F4F5F7] [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.03]"
+          className="aspect-square w-full bg-[#F4F5F7] [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.04]"
         />
         {pct > 0 && (
-          <span className="absolute left-2 top-2 rounded-[8px] bg-go-red px-1.5 py-[3px] text-[0.719rem] font-[800] text-white">
+          <span className="absolute left-2 top-2 rounded-[8px] bg-go-bright px-2 py-[3px] text-[0.75rem] font-[800] text-white">
             −{pct}%
           </span>
         )}
@@ -57,45 +113,41 @@ function ProductCard({ p }: { p: MarketProduct }) {
           </span>
         )}
       </div>
-      <div className="mt-2 flex items-baseline gap-1.5">
-        <span
-          className={cx(
-            'text-[1rem] font-[900] tracking-[-0.3px]',
-            hasDiscount ? 'text-go-red' : 'text-go-ink'
+      <div className="flex flex-1 flex-col p-2.5 pt-2">
+        <div className="line-clamp-2 min-h-[2.5em] text-[0.875rem] font-[500] leading-[1.25] text-[#111827]">
+          {p.name}
+        </div>
+        <div className="mt-1 flex items-center gap-1 text-[0.75rem] text-go-muted">
+          {p.seller.rating > 0 && (
+            <>
+              <IconStar size={13} className="shrink-0 text-go-gold" />
+              <span className="font-[700] text-go-ink">{p.seller.rating.toFixed(1)}</span>
+              <span aria-hidden>·</span>
+            </>
           )}
-        >
-          {formatSum(p.final_price)} so&apos;m
-        </span>
-        {hasDiscount && (
-          <span className="truncate text-[0.75rem] text-go-hint line-through">
-            {formatSum(p.price)}
-          </span>
-        )}
-      </div>
-      <div className="mt-0.5 line-clamp-2 text-[0.844rem] font-[500] leading-[1.25] text-[#1F2937]">
-        {p.name}
-      </div>
-      <div className="mt-1 flex items-center gap-1 text-[0.75rem] text-go-muted">
-        {p.seller.rating > 0 && (
-          <>
-            <IconStar size={13} className="shrink-0 text-go-gold" />
-            <span className="font-[700] text-go-ink">{p.seller.rating.toFixed(1)}</span>
-            <span aria-hidden>·</span>
-          </>
-        )}
-        <span className="truncate">{p.seller.name}</span>
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-1">
+          <span className="truncate">{p.seller.name}</span>
+        </div>
         {delivery && (
-          <span className="rounded-[7px] bg-go-soft px-1.5 py-[2px] text-[0.688rem] font-[700] text-go-green">
-            {delivery}
-          </span>
+          <div className="mt-1 truncate text-[0.719rem] font-[700] text-go-green">{delivery}</div>
         )}
-        {p.seller.supports_pickup && (
-          <span className="rounded-[7px] bg-go-bluesoft px-1.5 py-[2px] text-[0.688rem] font-[700] text-go-blue">
-            Olib ketsa bo&apos;ladi
+        <div className="mt-auto flex items-end gap-2 pt-2">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[1rem] font-[900] tracking-[-0.3px] text-go-ink">
+              {formatSum(p.final_price)} so&apos;m
+            </div>
+            {hasDiscount && (
+              <div className="truncate text-[0.75rem] text-go-hint line-through">
+                {formatSum(p.price)} so&apos;m
+              </div>
+            )}
+          </div>
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-go-bright text-white transition-colors group-hover:bg-go-green"
+            aria-hidden
+          >
+            <IconCart size={19} />
           </span>
-        )}
+        </div>
       </div>
     </Link>
   )
@@ -111,6 +163,7 @@ export default function MarketPage() {
 
   const categoriesQ = useBaseCategories('SHOP', 'MARKET')
   const sellersQ = usePartners('SHOP', undefined, {}, 'MARKET')
+  const bannersQ = useBanners('SHOP')
   const query = useMemo(
     () => ({ category, q: q.length >= 2 ? q : undefined, pickup, discount, sort }),
     [category, q, pickup, discount, sort]
@@ -118,10 +171,18 @@ export default function MarketPage() {
   const productsQ = useMarketProducts(query)
 
   const categories = (categoriesQ.data || []).filter((c) => c.partner_uuids.length > 0)
-  const sellers = sellersQ.data || []
+  const sellers = useMemo(() => sellersQ.data || [], [sellersQ.data])
+  // Do'kon bannerlaridan faqat MilliyMarket sotuvchilariniki
+  const banners = useMemo(() => {
+    const ids = new Set(sellers.map((s) => s.uuid))
+    return (bannersQ.data || []).filter((b) => b.partner && ids.has(b.partner.uuid))
+  }, [bannersQ.data, sellers])
   const products = productsQ.data?.pages.flatMap((pg) => pg.products) || []
   const total = productsQ.data?.pages[0]?.count ?? 0
   const filtered = !!(category || query.q || pickup || discount)
+  const sortInfo = SORTS.find((s) => s.value === sort) || SORTS[0]
+  const activeCat = categories.find((c) => c.uuid === category)
+  const sectionTitle = query.q ? 'Qidiruv natijalari' : activeCat?.name || sortInfo.title
 
   const reset = () => {
     setText('')
@@ -131,118 +192,133 @@ export default function MarketPage() {
   }
 
   return (
-    <div className="pb-10 pt-2 lg:pt-6">
-      {/* Ixcham tepa: sarlavha + qidiruv (tovarlar birinchi ekranda ko'rinsin) */}
-      <Page>
-        <div className="flex items-baseline gap-2">
-          <h1 className="m-0 text-[1.25rem] font-[900] tracking-[-0.5px] text-go-ink lg:text-[1.75rem]">
-            MilliyMarket
-          </h1>
-          <span className="hidden text-[0.875rem] text-go-muted lg:inline">
-            Telefon, aksessuar, kiyim va boshqa tovarlar
-          </span>
-        </div>
+    <div className="pb-10">
+      <FoodHeader title="MilliyMarket" />
 
-        <label className="mt-2 flex h-11 items-center gap-2 rounded-[16px] bg-[#F2F3F5] pl-3.5 pr-1.5">
-          <IconSearch size={20} className="shrink-0 text-[#4B5563]" />
+      <Page className="pt-2.5 lg:pt-6">
+        <h1 className="m-0 mb-4 hidden text-[2.125rem] font-[900] tracking-[-0.6px] text-go-ink lg:block">
+          MilliyMarket
+        </h1>
+        {/* Taomlardagi qidiruv maydoni: lupa + matn + o'ngda saralash belgisi */}
+        <div className="flex h-[50px] items-center gap-2.5 rounded-[20px] bg-[#F2F3F5] pl-4 pr-1.5 lg:max-w-[560px]">
+          <IconSearch size={22} className="shrink-0 text-[#4B5563]" />
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Telefon, quloqchin, futbolka..."
+            placeholder="Qidiruv: masalan, quloqchin, kabel..."
+            aria-label="Tovar qidirish"
             className="h-full min-w-0 flex-1 border-0 bg-transparent text-[0.906rem] font-[500] text-go-ink outline-none placeholder:text-[#8A919C]"
             inputMode="search"
             enterKeyHint="search"
           />
-          {text && (
+          {text ? (
             <button
               type="button"
               aria-label="Tozalash"
               onClick={() => setText('')}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-go-muted"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[#4B5563]"
             >
-              <IconClose size={18} />
+              <IconClose size={20} />
             </button>
+          ) : (
+            <label
+              className="relative flex h-10 w-10 cursor-pointer items-center justify-center text-[#4B5563]"
+              aria-label="Saralash"
+            >
+              <IconSliders size={21} />
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as MarketSort)}
+                className="absolute inset-0 cursor-pointer opacity-0"
+                aria-label="Saralash"
+              >
+                {SORTS.map((x) => (
+                  <option key={x.value} value={x.value}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-        </label>
+        </div>
       </Page>
 
-      {/* Kategoriyalar */}
-      {categoriesQ.isLoading ? (
-        <Page className="mt-3">
-          <div className="flex gap-3">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-[70px] w-[60px] shrink-0" />
-            ))}
+      {/* Banner: sotuvchilar banneri bo'lsa — karusel, bo'lmasa o'zimizniki */}
+      <div className="mx-auto mt-3 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+        {banners.length > 0 ? (
+          <PromoCarousel banners={banners} />
+        ) : (
+          <div className="px-4 lg:px-0">
+            <MarketHero />
           </div>
-        </Page>
-      ) : categories.length > 0 ? (
-        <div className="mx-auto mt-3 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 lg:px-0">
-            {categories.map((c) => {
-              const on = category === c.uuid
-              return (
-                <button
-                  key={c.uuid}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setCategory(on ? null : c.uuid)}
-                  className="flex w-[64px] shrink-0 cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0"
-                >
-                  <span
-                    className={cx(
-                      'flex h-[52px] w-[52px] items-center justify-center rounded-[16px] transition-colors',
-                      on ? 'bg-go-soft ring-2 ring-go-green' : 'bg-[#F4F5F7]'
-                    )}
-                  >
-                    <Img
-                      src={c.logo}
-                      alt=""
-                      className="h-9 w-9 bg-transparent [&_img]:object-contain"
-                    />
-                  </span>
-                  <span
-                    className={cx(
-                      'w-full truncate text-center text-[0.6875rem] leading-[1.15]',
-                      on ? 'font-[800] text-go-green' : 'font-[600] text-[#374151]'
-                    )}
-                  >
-                    {c.name}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      ) : null}
+        )}
+      </div>
 
-      {/* Sotuvchilar — ixcham pill'lar */}
-      {sellers.length > 0 && (
-        <div className="mx-auto mt-3 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 lg:px-0">
-            <span className="shrink-0 text-[0.75rem] font-[700] text-go-muted">Sotuvchilar:</span>
-            {sellers.map((s) => (
-              <Link
-                key={s.uuid}
-                href={`/store/?id=${s.uuid}`}
-                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-solid border-go-line2 bg-white pl-1 pr-3 no-underline hover:bg-go-chip"
-              >
-                <Img src={s.logo} alt="" className="h-7 w-7 shrink-0 rounded-full" />
-                <span className="max-w-[140px] truncate text-[0.8125rem] font-[700] text-go-ink">
-                  {s.name}
-                </span>
-              </Link>
-            ))}
+      {/* Kategoriyalar: "Barchasi" + platforma kategoriyalari (dumaloq belgi, ostida nom) */}
+      {(categoriesQ.isLoading || categories.length > 0) && (
+        <div className="mx-auto mt-4 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+          <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 lg:px-0">
+            {categoriesQ.isLoading
+              ? [0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="flex w-[78px] shrink-0 flex-col items-center gap-1.5">
+                    <Skeleton className="h-[58px] w-[58px] !rounded-full" />
+                    <Skeleton className="h-3 w-12" />
+                  </div>
+                ))
+              : [null, ...categories].map((c) => {
+                  const id = c?.uuid ?? null
+                  const on = category === id
+                  return (
+                    <button
+                      key={id ?? 'all'}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setCategory(id)}
+                      className="flex w-[78px] shrink-0 cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent px-0 pb-1 pt-0"
+                    >
+                      <span
+                        className={cx(
+                          'flex h-[58px] w-[58px] items-center justify-center rounded-full transition-colors',
+                          on ? 'bg-go-soft text-go-green' : 'bg-[#F4F5F7] text-[#1F2937]'
+                        )}
+                      >
+                        {c ? (
+                          <Img
+                            src={c.logo}
+                            alt=""
+                            className="h-9 w-9 bg-transparent [&_img]:object-contain"
+                          />
+                        ) : (
+                          <IconGrid size={26} />
+                        )}
+                      </span>
+                      <span
+                        className={cx(
+                          'line-clamp-2 w-full text-center text-[0.75rem] leading-[1.15]',
+                          on ? 'font-[800] text-go-green' : 'font-[500] text-[#374151]'
+                        )}
+                      >
+                        {c ? c.name : 'Barchasi'}
+                      </span>
+                      <span
+                        className={cx(
+                          'h-[3px] w-10 rounded-full transition-colors',
+                          on ? 'bg-go-green' : 'bg-transparent'
+                        )}
+                      />
+                    </button>
+                  )
+                })}
           </div>
         </div>
       )}
 
-      {/* Saralash + filtrlar — bitta qator */}
-      <div className="mx-auto mt-2 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
-        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-1.5 lg:px-0">
-          <label className="relative inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-white pl-3 pr-2 text-[0.8125rem] font-[600] text-[#4B5563] shadow-[0_1px_10px_rgba(0,0,0,0.07)]">
-            <IconSliders size={15} />
-            {SORTS.find((x) => x.value === sort)?.label}
-            <IconChevronDown size={16} />
+      {/* Filtrlar — Taomlardagi qator uslubida; oxirida sotuvchilar */}
+      <div className="mx-auto mt-3 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+        <div className="no-scrollbar flex h-10 gap-2 overflow-x-auto px-4 lg:px-0">
+          <label className="relative flex h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[20px] bg-[#F2F3F5] pl-3.5 pr-2.5 text-[0.844rem] font-[600] text-[#1F2937]">
+            {sortInfo.label}
+            <IconChevronDown size={17} />
             <select
               aria-label="Saralash"
               value={sort}
@@ -256,35 +332,75 @@ export default function MarketPage() {
               ))}
             </select>
           </label>
-          <Chip active={pickup} onClick={() => setPickup((v) => !v)} icon={<IconWalk size={16} />}>
+          <FilterChip
+            active={pickup}
+            onClick={() => setPickup((v) => !v)}
+            icon={<IconWalk size={17} />}
+          >
             Olib ketsa bo&apos;ladi
-          </Chip>
-          <Chip
+          </FilterChip>
+          <FilterChip
             active={discount}
             onClick={() => setDiscount((v) => !v)}
-            icon={<IconTag size={16} />}
+            icon={<IconTag size={17} />}
           >
             Chegirmada
-          </Chip>
+          </FilterChip>
+          {sellers.map((s) => (
+            <Link
+              key={s.uuid}
+              href={`/store/?id=${s.uuid}`}
+              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[20px] bg-[#F2F3F5] pl-1 pr-3.5 text-[0.844rem] font-[600] text-[#1F2937] no-underline"
+            >
+              <Img src={s.logo} alt="" className="h-8 w-8 shrink-0 rounded-full" />
+              <span className="max-w-[140px] truncate">{s.name}</span>
+            </Link>
+          ))}
         </div>
       </div>
 
-      <Page className="mt-3">
+      {/* Tovarlar */}
+      <Page className="mt-5">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <h2 className="m-0 min-w-0 truncate text-[1.25rem] font-[800] tracking-[-0.4px] text-[#1B1F2E] lg:text-[1.5rem]">
+            {sectionTitle}
+          </h2>
+          {filtered ? (
+            <button
+              type="button"
+              onClick={reset}
+              className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-[0.875rem] font-[700] text-go-green"
+            >
+              Tozalash
+            </button>
+          ) : total > 0 ? (
+            <span className="shrink-0 pb-[3px] text-[0.875rem] font-[600] text-[#9CA3AF]">
+              {total} ta
+            </span>
+          ) : null}
+        </div>
+
         {productsQ.isLoading ? (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
-            {Array.from({ length: 10 }).map((_, i) => (
-              <div key={i}>
-                <Skeleton className="aspect-[3/4] w-full" />
-                <Skeleton className="mt-2 h-4 w-2/3" />
-                <Skeleton className="mt-1.5 h-3.5 w-full" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="overflow-hidden rounded-[18px] border border-solid border-go-line2"
+              >
+                <Skeleton className="aspect-square w-full !rounded-none" />
+                <div className="p-2.5">
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="mt-1.5 h-3.5 w-2/3" />
+                  <Skeleton className="mt-3 h-5 w-1/2" />
+                </div>
               </div>
             ))}
           </div>
         ) : productsQ.isError ? (
           <EmptyState
-            emoji="📶"
+            emoji="📡"
             title="Tovarlarni yuklab bo'lmadi"
-            text="Internetni tekshirib, qayta urinib ko'ring."
+            text="Internetni tekshirib, qaytadan urinib ko'ring"
             action={<Button onClick={() => productsQ.refetch()}>Qayta urinish</Button>}
           />
         ) : products.length === 0 ? (
@@ -308,12 +424,9 @@ export default function MarketPage() {
           )
         ) : (
           <>
-            {filtered && (
-              <p className="m-0 mb-2.5 text-[0.813rem] text-go-muted">{total} ta tovar topildi</p>
-            )}
             <div
               className={cx(
-                'grid grid-cols-2 gap-x-3 gap-y-5 transition-opacity sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-4',
+                'grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-5 lg:gap-4',
                 productsQ.isPlaceholderData && 'opacity-60'
               )}
             >
@@ -322,16 +435,15 @@ export default function MarketPage() {
               ))}
             </div>
             {productsQ.hasNextPage && (
-              <div className="mt-6 flex justify-center">
-                <Button
-                  variant="ghost"
-                  loading={productsQ.isFetchingNextPage}
-                  onClick={() => productsQ.fetchNextPage()}
-                  className="min-w-[220px]"
-                >
-                  <IconBag size={18} /> Yana ko&apos;rsatish
-                </Button>
-              </div>
+              <button
+                type="button"
+                disabled={productsQ.isFetchingNextPage}
+                onClick={() => productsQ.fetchNextPage()}
+                className="mx-auto mt-5 flex h-[46px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[14px] border border-solid border-[#D7EBDD] bg-[#F3FAF5] text-[0.906rem] font-[700] text-go-green disabled:opacity-60 lg:max-w-[360px]"
+              >
+                {productsQ.isFetchingNextPage ? 'Yuklanmoqda...' : "Yana ko'rsatish"}
+                <IconArrowRight size={18} />
+              </button>
             )}
           </>
         )}
