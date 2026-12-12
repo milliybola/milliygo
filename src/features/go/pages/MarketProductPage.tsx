@@ -1,7 +1,8 @@
 import { message } from 'antd'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import MarketProductCard from '../components/market/MarketProductCard'
 import {
   BuyControl,
   GoldCartButton,
@@ -9,16 +10,19 @@ import {
   ProductOptionsBlock,
   discountLabel,
   useProductPurchase,
+  type ProductPurchase,
 } from '../components/store/StoreKit'
 import { cartCount, useCart } from '../lib/cart'
-import { useMarketProducts, useMenu, usePartner } from '../lib/queries'
+import { useBaseCategories, useMarketProducts, useMenu, usePartner } from '../lib/queries'
 import { useHydrated } from '../lib/session'
-import type { MarketProduct, Partner, Product } from '../lib/types'
+import type { BaseCategory, MarketProduct, Partner, Product } from '../lib/types'
 import { cx, dealBadge, formatSum, marketDeliveryLabel } from '../lib/utils'
 import {
   IconBack,
   IconBasket,
+  IconCheck,
   IconChevronRight,
+  IconCopy,
   IconShare,
   IconStar,
   IconStore,
@@ -27,103 +31,276 @@ import {
 } from '../ui/icons'
 import { Button, EmptyState, Img, Skeleton } from '../ui/primitives'
 
-const productHref = (productUuid: string, sellerUuid: string) =>
-  `/market/product/?id=${productUuid}&seller=${sellerUuid}`
+const WRAP = 'mx-auto w-full max-w-[720px] lg:max-w-[1240px] lg:px-6'
 
-/** Rasm(lar): surib ko'riladi, pastda nuqtalar */
+/** Tovar rasmlari (asosiy + qo'shimcha), takrorsiz */
+const imagesOf = (p: Product) =>
+  Array.from(new Set([p.image, ...p.images].filter((x): x is string => !!x)))
+
+/** Sotuvchi ma'lumotidan lenta kartasi uchun MarketProduct */
+const asMarket = (p: Product, s: Partner): MarketProduct => ({
+  ...p,
+  seller: {
+    uuid: s.uuid,
+    name: s.name,
+    logo: s.logo,
+    rating: s.rating,
+    is_open: s.is_open,
+    supports_pickup: s.supports_pickup,
+    delivery_days: s.delivery_days,
+    delivery_time_minutes: s.delivery_time_minutes,
+    delivery_fee: s.delivery_fee,
+  },
+})
+
+/* ───────────────────────── Galereya ───────────────────────── */
+
+/**
+ * Telefonda — surib ko'riladi, pastda nuqtalar.
+ * Kompyuterda — chapda kichik rasmlar ustuni, rasm ustida ‹ › tugmalari.
+ */
 function Gallery({ product }: { product: Product }) {
-  const images = useMemo(() => {
-    const all = [product.image, ...product.images].filter((x): x is string => !!x)
-    return Array.from(new Set(all))
-  }, [product.image, product.images])
+  const images = imagesOf(product)
   const [idx, setIdx] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
   const badge = discountLabel(product)
   const deal = dealBadge(product)
+  const go = (i: number) => {
+    const el = ref.current
+    if (!el || images.length === 0) return
+    const next = (i + images.length) % images.length
+    el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' })
+  }
+  const arrow =
+    'absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-white/95 text-go-ink shadow-[0_4px_14px_rgba(0,0,0,0.12)] hover:bg-white lg:flex'
 
   return (
-    <div className="relative overflow-hidden rounded-[24px] bg-[#F4F5F7]">
-      <div
-        ref={ref}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          setIdx(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))
-        }}
-        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
-      >
-        {(images.length ? images : [null]).map((src, i) => (
-          <div key={src ?? i} className="w-full shrink-0 snap-center">
-            <Img
-              src={src}
-              alt={product.name}
-              className="aspect-square w-full bg-[#F4F5F7] [&_img]:object-contain"
-            />
-          </div>
-        ))}
-      </div>
-      {(badge || deal) && (
-        <div className="absolute left-3 top-3 flex flex-col items-start gap-1">
-          {badge && (
-            <span className="rounded-[9px] bg-go-bright px-2.5 py-1 text-[0.875rem] font-[800] text-white">
-              {badge}
-            </span>
-          )}
-          {deal && (
-            <span className="rounded-[9px] bg-go-gold px-2.5 py-1 text-[0.875rem] font-[900] text-go-ink">
-              {deal}
-            </span>
-          )}
-        </div>
-      )}
+    <div className="flex gap-3">
       {images.length > 1 && (
-        <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+        <div className="no-scrollbar hidden max-h-[560px] w-[68px] shrink-0 flex-col gap-2 overflow-y-auto lg:flex">
           {images.map((src, i) => (
             <button
               key={src}
               type="button"
               aria-label={`${i + 1}-rasm`}
-              onClick={() =>
-                ref.current?.scrollTo({ left: i * ref.current.clientWidth, behavior: 'smooth' })
-              }
+              onClick={() => go(i)}
+              onMouseEnter={() => go(i)}
               className={cx(
-                'h-2 cursor-pointer rounded-full border-0 p-0 transition-all',
-                i === idx ? 'w-5 bg-go-green' : 'w-2 bg-black/20'
+                'shrink-0 cursor-pointer overflow-hidden rounded-[12px] border-2 border-solid bg-[#F4F5F7] p-0',
+                i === idx ? 'border-go-green' : 'border-transparent hover:border-go-line2'
               )}
-            />
+            >
+              <Img src={src} alt="" className="aspect-[3/4] w-full [&_img]:object-cover" />
+            </button>
           ))}
+        </div>
+      )}
+      <div className="relative min-w-0 flex-1 overflow-hidden rounded-[24px] bg-[#F4F5F7]">
+        <div
+          ref={ref}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            setIdx(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))
+          }}
+          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+        >
+          {(images.length ? images : [null]).map((src, i) => (
+            <div key={src ?? i} className="w-full shrink-0 snap-center">
+              <Img
+                src={src}
+                alt={product.name}
+                className="aspect-square w-full bg-[#F4F5F7] lg:aspect-[4/5] [&_img]:object-contain"
+              />
+            </div>
+          ))}
+        </div>
+        {(badge || deal) && (
+          <div className="absolute left-3 top-3 flex flex-col items-start gap-1">
+            {badge && (
+              <span className="rounded-[9px] bg-go-bright px-2.5 py-1 text-[0.875rem] font-[800] text-white">
+                {badge}
+              </span>
+            )}
+            {deal && (
+              <span className="rounded-[9px] bg-go-gold px-2.5 py-1 text-[0.875rem] font-[900] text-go-ink">
+                {deal}
+              </span>
+            )}
+          </div>
+        )}
+        {images.length > 1 && (
+          <>
+            <button
+              type="button"
+              aria-label="Oldingi rasm"
+              onClick={() => go(idx - 1)}
+              className={cx(arrow, 'left-3 rotate-180')}
+            >
+              <IconChevronRight size={22} />
+            </button>
+            <button
+              type="button"
+              aria-label="Keyingi rasm"
+              onClick={() => go(idx + 1)}
+              className={cx(arrow, 'right-3')}
+            >
+              <IconChevronRight size={22} />
+            </button>
+            <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5 lg:hidden">
+              {images.map((src, i) => (
+                <span
+                  key={src}
+                  className={cx(
+                    'h-2 rounded-full transition-all',
+                    i === idx ? 'w-5 bg-go-green' : 'w-2 bg-black/20'
+                  )}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ───────────────────────── Xarid bloki ───────────────────────── */
+
+function Price({ p, big }: { p: ProductPurchase; big?: boolean }) {
+  const { line, item, pack } = p
+  const sale = item.final_price < item.price
+  const pct = sale && item.price > 0 ? Math.round((1 - item.final_price / item.price) * 100) : 0
+  return (
+    <div>
+      {pct > 0 && (
+        <span className="mb-1.5 inline-block rounded-[7px] bg-go-bright px-2 py-[3px] text-[0.75rem] font-[800] uppercase text-white">
+          −{pct}% chegirma
+        </span>
+      )}
+      <div
+        className={cx(
+          'font-[900] tracking-[-0.6px]',
+          big ? 'text-[2rem] leading-[1.1]' : 'text-[1.75rem]',
+          sale ? 'text-go-green' : 'text-go-ink'
+        )}
+      >
+        {formatSum(line.price)} so&apos;m
+        {!pack && item.unit === 'KG' && (
+          <span className="text-[1rem] font-[700] text-go-muted"> / kg</span>
+        )}
+      </div>
+      {sale && (
+        <div className="mt-0.5 text-[0.9375rem] text-go-hint line-through">
+          {formatSum(line.old_price ?? item.price)} so&apos;m
         </div>
       )}
     </div>
   )
 }
 
-/** Yetkazish / olib ketish shartlari */
+/** Katta "Savatga qo'shish" tugmasi: ostida yetkazish muddati; savatda bo'lsa — − N + */
+function BigBuyButton({ p, when }: { p: ProductPurchase; when: string | null }) {
+  const { open, item, hasGroups, valid, missing, count, bump } = p
+  if (!open || !item.is_available || (count > 0 && !hasGroups)) {
+    return <BuyControl p={p} className="!h-[58px] !w-full" />
+  }
+  const ready = !hasGroups || valid
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        ready ? bump(1) : message.warning(`«${missing?.name}» bo'yicha tanlovni to'ldiring`)
+      }
+      className={cx(
+        'flex h-[58px] w-full cursor-pointer flex-col items-center justify-center rounded-[16px] border-0 text-white transition-colors',
+        ready ? 'bg-go-bright hover:bg-go-green' : 'bg-go-bright/60'
+      )}
+    >
+      <span className="text-[1.0625rem] font-[800] leading-tight">
+        {!ready
+          ? 'Variantni tanlang'
+          : count > 0
+            ? `Yana qo'shish (${p.qtyShown})`
+            : "Savatga qo'shish"}
+      </span>
+      {when && <span className="text-[0.75rem] font-[600] opacity-90">{when}</span>}
+    </button>
+  )
+}
+
+function BuyBox({ p, partner }: { p: ProductPurchase; partner: Partner }) {
+  const { item, anyCount } = p
+  const when = marketDeliveryLabel(partner)
+  const stock = item.stock_quantity
+  return (
+    <div className="rounded-[22px] border border-solid border-go-line2 bg-white p-5 shadow-[0_6px_24px_rgba(17,24,39,0.06)]">
+      <Price p={p} big />
+      <div className="mt-4">
+        <BigBuyButton p={p} when={when} />
+      </div>
+      {anyCount > 0 && (
+        <Link
+          href={`/cart/?partner=${partner.uuid}`}
+          className="mt-2 flex h-11 items-center justify-center rounded-[14px] bg-go-soft text-[0.9375rem] font-[800] text-go-green no-underline hover:brightness-95"
+        >
+          Savatga o&apos;tish
+        </Link>
+      )}
+      <div className="mt-4 flex flex-col gap-2.5 text-[0.875rem] text-go-ink">
+        {item.is_available && (
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-go-soft text-go-green">
+              <IconCheck size={16} />
+            </span>
+            {stock != null && stock > 0
+              ? stock <= 5
+                ? `Faqat ${stock} ta qoldi — shoshiling`
+                : `${Math.floor(stock)} ta xarid qilish mumkin`
+              : 'Sotuvda bor'}
+          </div>
+        )}
+        {partner.supports_pickup && (
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-go-bluesoft text-go-blue">
+              <IconWalk size={16} />
+            </span>
+            Do&apos;kondan o&apos;zingiz olib ketishingiz mumkin
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ───────────────────────── Yon kartalar ───────────────────────── */
+
 function DeliveryCard({ partner }: { partner: Partner }) {
   const when = marketDeliveryLabel(partner) || 'Sotuvchi yetkazib beradi'
   return (
-    <div className="rounded-[18px] border border-solid border-go-line2 bg-white">
-      <div className="flex items-center gap-3 px-3.5 py-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-go-soft text-go-green">
-          <IconTruck size={20} />
+    <div className="rounded-[22px] border border-solid border-go-line2 bg-white p-5">
+      <h3 className="m-0 text-[1.1875rem] font-[800] text-go-ink">Yetkazish</h3>
+      <div className="mt-3 flex gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-go-soft text-go-green">
+          <IconTruck size={19} />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[0.938rem] font-[800] text-go-ink">{when}</div>
-          <div className="text-[0.813rem] text-go-muted">
+        <div className="min-w-0">
+          <div className="text-[0.9375rem] font-[800] text-go-ink">{when}</div>
+          <div className="mt-0.5 text-[0.8125rem] leading-[1.4] text-go-muted">
             {partner.delivery_fee > 0
-              ? `Yetkazish ${formatSum(partner.delivery_fee)} so'mdan`
-              : 'Narxi manzilingizga qarab hisoblanadi'}
+              ? `Sotuvchining o'zi olib keladi · ${formatSum(partner.delivery_fee)} so'mdan`
+              : "Sotuvchining o'zi olib keladi · narxi manzilingizga qarab"}
           </div>
         </div>
       </div>
       {partner.supports_pickup && (
-        <div className="flex items-center gap-3 border-0 border-t border-solid border-go-line2 px-3.5 py-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-go-bluesoft text-go-blue">
-            <IconWalk size={20} />
+        <div className="mt-3.5 flex gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-go-bluesoft text-go-blue">
+            <IconWalk size={19} />
           </span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[0.938rem] font-[800] text-go-ink">Do&apos;kondan olib ketish</div>
-            <div className="truncate text-[0.813rem] text-go-muted">
-              Bepul{partner.address ? ` · ${partner.address}` : ''}
+          <div className="min-w-0">
+            <div className="text-[0.9375rem] font-[800] text-go-ink">Olib ketish — bepul</div>
+            <div className="mt-0.5 text-[0.8125rem] leading-[1.4] text-go-muted">
+              {partner.address || "Do'kon manzilidan o'zingiz olasiz"}
             </div>
           </div>
         </div>
@@ -134,66 +311,154 @@ function DeliveryCard({ partner }: { partner: Partner }) {
 
 function SellerCard({ partner }: { partner: Partner }) {
   return (
-    <Link
-      href={`/store/?id=${partner.uuid}`}
-      className="flex items-center gap-3 rounded-[18px] border border-solid border-go-line2 bg-white px-3.5 py-3 no-underline hover:bg-[#FAFAFB]"
-    >
-      <Img src={partner.logo} alt="" className="h-12 w-12 shrink-0 rounded-[14px]" />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[1rem] font-[800] text-go-ink">{partner.name}</div>
-        <div className="mt-0.5 flex items-center gap-1 text-[0.813rem] text-go-muted">
-          {partner.rating > 0 && (
-            <>
-              <IconStar size={14} className="text-go-gold" />
-              <span className="font-[700] text-go-ink">{partner.rating.toFixed(1)}</span>
-              <span aria-hidden>·</span>
-            </>
-          )}
-          <IconStore size={14} />
-          <span>Do&apos;konga o&apos;tish</span>
+    <div className="rounded-[22px] border border-solid border-go-line2 bg-white p-5">
+      <div className="flex items-center gap-3">
+        <Img src={partner.logo} alt="" className="h-12 w-12 shrink-0 rounded-[14px]" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[1rem] font-[800] text-go-ink">{partner.name}</div>
+          <div className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-go-muted">
+            {partner.rating > 0 && (
+              <>
+                <IconStar size={14} className="text-go-gold" />
+                <span className="font-[700] text-go-ink">{partner.rating.toFixed(1)}</span>
+                <span aria-hidden>·</span>
+              </>
+            )}
+            <span className={partner.is_open ? 'text-go-green' : 'text-go-red'}>
+              {partner.is_open ? 'Hozir ochiq' : 'Hozir yopiq'}
+            </span>
+          </div>
         </div>
       </div>
-      <IconChevronRight size={20} className="shrink-0 text-go-hint" />
-    </Link>
+      <Link
+        href={`/store/?id=${partner.uuid}`}
+        className="mt-4 flex h-11 items-center justify-center gap-2 rounded-[14px] bg-[#F2F3F5] text-[0.9375rem] font-[700] text-go-ink no-underline hover:bg-[#E9EAED]"
+      >
+        <IconStore size={18} />
+        Do&apos;konga o&apos;tish
+      </Link>
+    </div>
   )
 }
 
-/** Kichik tovar kartasi (o'xshash / shu do'kondan) */
-function MiniCard({ href, product, seller }: { href: string; product: Product; seller?: string }) {
-  const sale = product.final_price < product.price
+/* ───────────────────────── Tavsif tablari ───────────────────────── */
+
+function Details({ product, category }: { product: Product; category?: string }) {
+  const desc = product.description.trim()
+  const hasDesc = !!desc && desc.toLowerCase() !== product.name.toLowerCase()
+  const unitWord = product.unit === 'KG' ? 'kg' : 'dona'
+  const specs: [string, string][] = [
+    ...(product.brand ? [['Brend', product.brand] as [string, string]] : []),
+    ...(category ? [['Kategoriya', category] as [string, string]] : []),
+    ['Sotiladi', product.unit === 'KG' ? 'Kilogramm' : 'Dona'],
+    ...product.packagings.map(
+      (pk) => [pk.name, `${pk.multiplier} ${unitWord}`] as [string, string]
+    ),
+  ]
+  const [tab, setTab] = useState<'desc' | 'specs'>(hasDesc ? 'desc' : 'specs')
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      message.success('Nusxalandi')
+    } catch {
+      /* ruxsat yo'q */
+    }
+  }
+  const tabCls = (on: boolean) =>
+    cx(
+      'h-11 cursor-pointer rounded-full border-0 px-5 text-[0.9375rem] font-[700] transition-colors',
+      on ? 'bg-go-ink text-white' : 'bg-[#F2F3F5] text-go-muted hover:text-go-ink'
+    )
+  const barcode = product.barcode
+
   return (
-    <Link
-      href={href}
-      className="flex w-[148px] shrink-0 flex-col overflow-hidden rounded-[16px] border border-solid border-go-line2 bg-white no-underline lg:w-auto"
-    >
-      <Img src={product.image} alt={product.name} className="aspect-square w-full bg-[#F4F5F7]" />
-      <div className="p-2">
-        <div className="line-clamp-2 min-h-[2.5em] text-[0.813rem] leading-[1.25] text-[#111827]">
-          {product.name}
-        </div>
-        {seller && <div className="mt-0.5 truncate text-[0.719rem] text-go-muted">{seller}</div>}
-        <div
-          className={cx('mt-1 text-[0.938rem] font-[900]', sale ? 'text-go-red' : 'text-go-ink')}
-        >
-          {formatSum(product.final_price)} so&apos;m
-        </div>
+    <section className="px-4 lg:px-0">
+      <div className="flex gap-2">
+        {hasDesc && (
+          <button type="button" onClick={() => setTab('desc')} className={tabCls(tab === 'desc')}>
+            Tovar haqida
+          </button>
+        )}
+        <button type="button" onClick={() => setTab('specs')} className={tabCls(tab === 'specs')}>
+          Xususiyatlar
+        </button>
       </div>
-    </Link>
+      {barcode && (
+        <div className="mt-4 flex items-center justify-between border-0 border-b border-solid border-go-line2 pb-3 text-[0.875rem]">
+          <span className="text-go-muted">Shtrix-kod</span>
+          <button
+            type="button"
+            onClick={() => copy(barcode)}
+            className="flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-[600] text-go-green"
+          >
+            {barcode}
+            <IconCopy size={15} />
+          </button>
+        </div>
+      )}
+      {tab === 'desc' && hasDesc ? (
+        <p className="m-0 mt-4 whitespace-pre-line text-[0.9375rem] leading-[1.6] text-[#374151]">
+          {desc}
+        </p>
+      ) : (
+        <dl className="m-0 mt-3">
+          {specs.map(([k, v]) => (
+            <div
+              key={k}
+              className="flex gap-4 border-0 border-b border-dashed border-go-line2 py-2.5 text-[0.9375rem]"
+            >
+              <dt className="w-[40%] shrink-0 text-go-muted">{k}</dt>
+              <dd className="m-0 min-w-0 flex-1 font-[600] text-go-ink">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
   )
 }
 
 function Row({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mt-6">
-      <h2 className="m-0 mb-2.5 px-4 text-[1.25rem] font-[800] tracking-[-0.4px] text-[#1B1F2E] lg:px-0">
+    <section className="mt-10">
+      <h2 className="m-0 mb-3 px-4 text-[1.375rem] font-[800] tracking-[-0.4px] text-[#1B1F2E] lg:px-0 lg:text-[1.625rem]">
         {title}
       </h2>
-      <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-4 pb-1 lg:grid lg:grid-cols-5 lg:gap-3 lg:overflow-visible lg:px-0">
+      <div className="no-scrollbar flex gap-3 overflow-x-auto px-4 pb-1 lg:grid lg:grid-cols-5 lg:overflow-visible lg:px-0">
         {children}
       </div>
     </section>
   )
 }
+
+/* ───────────────────────── Ixcham tepa panel (kompyuter) ───────────────────────── */
+
+function StickyBar({ p, show }: { p: ProductPurchase; show: boolean }) {
+  const { item } = p
+  return (
+    <div
+      className={cx(
+        'fixed inset-x-0 top-0 z-[60] hidden border-0 border-b border-solid border-go-line2 bg-white/[0.98] shadow-[0_4px_18px_rgba(0,0,0,0.06)] backdrop-blur transition-transform duration-200 lg:block',
+        show ? 'translate-y-0' : '-translate-y-full'
+      )}
+      aria-hidden={!show}
+    >
+      <div className="mx-auto flex h-[76px] max-w-[1240px] items-center gap-4 px-6">
+        <Img src={item.image} alt="" className="h-14 w-14 shrink-0 rounded-[12px] bg-[#F4F5F7]" />
+        <div className="min-w-0 flex-1 truncate text-[1rem] font-[700] text-go-ink">
+          {item.name}
+        </div>
+        <div className="shrink-0 text-[1.5rem] font-[900] tracking-[-0.5px] text-go-ink">
+          {formatSum(p.line.price)} so&apos;m
+        </div>
+        <div className="w-[240px] shrink-0">
+          <BigBuyButton p={p} when={null} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ───────────────────────── Sahifa ───────────────────────── */
 
 function ProductView({
   partner,
@@ -207,93 +472,142 @@ function ProductView({
   baseCategory?: string
 }) {
   const purchase = useProductPurchase(partner, product)
-  const { line, pack, anyCount } = purchase
-  const sale = product.final_price < product.price
-  const desc = product.description.trim()
-  const showDesc = !!desc && desc.toLowerCase() !== product.name.toLowerCase()
+  const { pack, anyCount } = purchase
+
+  // Non kesimi: MilliyMarket › Asosiy kategoriya › Subkategoriya
+  const cats: BaseCategory[] = useBaseCategories('SHOP', 'MARKET').data || []
+  const cat = cats.find((c) => c.uuid === baseCategory)
+  const parent = cat?.parent ? cats.find((c) => c.uuid === cat.parent) : undefined
+  const crumbs = [parent?.name, cat?.name].filter((x): x is string => !!x)
 
   // O'xshash tovarlar: shu platforma kategoriyasidan, boshqa sotuvchilar ham
   const similarQ = useMarketProducts({ category: baseCategory }, !!baseCategory)
   const similar: MarketProduct[] = (similarQ.data?.pages[0]?.products || [])
     .filter((p) => p.uuid !== product.uuid)
     .slice(0, 10)
-  const more = sameSeller.filter((p) => p.uuid !== product.uuid).slice(0, 10)
+  const more = sameSeller
+    .filter((p) => p.uuid !== product.uuid && p.is_available)
+    .slice(0, 10)
+    .map((p) => asMarket(p, partner))
+
+  // Xarid bloki ekrandan chiqib ketsa — tepada ixcham panel chiqadi (kompyuter)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [stuck, setStuck] = useState(false)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) =>
+      setStuck(!e.isIntersecting && e.boundingClientRect.top < 0)
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
 
   return (
     <>
-      <div className="mx-auto w-full max-w-[720px] lg:grid lg:max-w-[1180px] lg:grid-cols-[1.05fr_1fr] lg:gap-8 lg:px-6">
-        <div className="px-3 lg:px-0">
-          <Gallery product={product} />
-        </div>
+      <StickyBar p={purchase} show={stuck} />
 
-        <div className="px-4 pt-4 lg:px-0 lg:pt-0">
-          <div className="flex items-baseline gap-2">
-            <span
-              className={cx(
-                'text-[1.75rem] font-[900] tracking-[-0.6px]',
-                sale ? 'text-go-red' : 'text-go-ink'
-              )}
-            >
-              {formatSum(line.price)} so&apos;m
-            </span>
-            {sale && (
-              <span className="text-[0.938rem] text-go-hint line-through">
-                {formatSum(line.old_price ?? product.price)} so&apos;m
-              </span>
-            )}
-          </div>
-          <h1 className="m-0 mt-1 text-[1.25rem] font-[700] leading-[1.25] text-go-ink lg:text-[1.5rem]">
-            {product.name}
-          </h1>
-          {product.brand && (
-            <div className="mt-1 text-[0.875rem] text-go-muted">Brend: {product.brand}</div>
-          )}
-          {product.stock_quantity != null &&
-            product.stock_quantity > 0 &&
-            product.stock_quantity <= 5 && (
-              <div className="mt-2 text-[0.875rem] font-[800] text-[#B45309]">
-                Faqat {product.stock_quantity} ta qoldi
-              </div>
-            )}
+      <nav
+        aria-label="Bo'lim"
+        className={cx(
+          WRAP,
+          'no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap px-4 pb-3 text-[0.8125rem] text-go-muted'
+        )}
+      >
+        <Link href="/market/" className="text-go-muted no-underline hover:text-go-green">
+          MilliyMarket
+        </Link>
+        {crumbs.map((c) => (
+          <span key={c} className="flex items-center gap-1">
+            <IconChevronRight size={14} className="text-go-hint" />
+            {c}
+          </span>
+        ))}
+      </nav>
 
-          <div className="-mx-4 lg:mx-0">
-            <PackagingPicker p={purchase} />
-            <ProductOptionsBlock p={purchase} />
-          </div>
-
-          <div className="mt-4">
-            <DeliveryCard partner={partner} />
-          </div>
-          <div className="mt-3">
-            <SellerCard partner={partner} />
-          </div>
-
-          {showDesc && (
-            <div className="mt-5">
-              <h2 className="m-0 text-[1.125rem] font-[800] text-go-ink">Tovar haqida</h2>
-              <p className="m-0 mt-1.5 whitespace-pre-line text-[0.906rem] leading-[1.5] text-[#4B5563]">
-                {desc}
-              </p>
+      <div
+        className={cx(WRAP, 'lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8')}
+      >
+        {/* Chap: galereya + ma'lumot, ostida tavsif */}
+        <div className="min-w-0">
+          <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-7">
+            <div className="px-3 lg:px-0">
+              <Gallery product={product} />
             </div>
-          )}
 
-          {/* Kompyuterda — narx va tugma shu yerda */}
-          <div className="mt-5 hidden items-center gap-3 lg:flex">
-            <BuyControl p={purchase} className="!w-[240px]" />
-            {anyCount > 0 && <GoldCartButton partner={partner} compact />}
+            <div className="px-4 pt-4 lg:px-0 lg:pt-1">
+              <div className="lg:hidden">
+                <Price p={purchase} />
+              </div>
+              <h1 className="m-0 mt-1.5 text-[1.25rem] font-[700] leading-[1.3] text-go-ink lg:mt-0 lg:text-[1.375rem]">
+                {product.name}
+              </h1>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.875rem] text-go-muted">
+                {product.brand && (
+                  <>
+                    <span>
+                      Brend: <span className="font-[700] text-go-ink">{product.brand}</span>
+                    </span>
+                    <span aria-hidden>·</span>
+                  </>
+                )}
+                <Link
+                  href={`/store/?id=${partner.uuid}`}
+                  className="flex items-center gap-1 text-go-muted no-underline hover:text-go-green"
+                >
+                  {partner.rating > 0 && (
+                    <>
+                      <IconStar size={14} className="text-go-gold" />
+                      <span className="font-[700] text-go-ink">{partner.rating.toFixed(1)}</span>
+                    </>
+                  )}
+                  <span>{partner.name}</span>
+                </Link>
+              </div>
+              {product.stock_quantity != null &&
+                product.stock_quantity > 0 &&
+                product.stock_quantity <= 5 && (
+                  <div className="mt-2 text-[0.875rem] font-[800] text-[#B45309] lg:hidden">
+                    Faqat {product.stock_quantity} ta qoldi
+                  </div>
+                )}
+
+              <div className="-mx-4">
+                <PackagingPicker p={purchase} />
+                <ProductOptionsBlock p={purchase} />
+              </div>
+
+              {/* Telefonda — yetkazish va sotuvchi shu yerda */}
+              <div className="mt-4 flex flex-col gap-3 lg:hidden">
+                <DeliveryCard partner={partner} />
+                <SellerCard partner={partner} />
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8">
+            <Details product={product} category={cat?.name} />
           </div>
         </div>
+
+        {/* O'ng: yopishib turadigan xarid bloki (kompyuter) */}
+        <aside className="hidden flex-col gap-4 lg:sticky lg:top-4 lg:flex">
+          <div ref={boxRef}>
+            <BuyBox p={purchase} partner={partner} />
+          </div>
+          <DeliveryCard partner={partner} />
+          <SellerCard partner={partner} />
+        </aside>
       </div>
 
-      <div className="mx-auto w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+      <div className={WRAP}>
         {similar.length > 0 && (
           <Row title="O'xshash tovarlar">
             {similar.map((p) => (
-              <MiniCard
+              <MarketProductCard
                 key={`${p.seller.uuid}-${p.uuid}`}
-                href={productHref(p.uuid, p.seller.uuid)}
-                product={p}
-                seller={p.seller.name}
+                p={p}
+                className="w-[160px] shrink-0 lg:w-auto"
               />
             ))}
           </Row>
@@ -301,13 +615,13 @@ function ProductView({
         {more.length > 0 && (
           <Row title="Shu do'kondan yana">
             {more.map((p) => (
-              <MiniCard key={p.uuid} href={productHref(p.uuid, partner.uuid)} product={p} />
+              <MarketProductCard key={p.uuid} p={p} className="w-[160px] shrink-0 lg:w-auto" />
             ))}
           </Row>
         )}
       </div>
 
-      {/* Telefonda — pastki panel: narx + "Savatga" */}
+      {/* Telefonda — pastki panel: narx + "Savatga qo'shish" */}
       <div className="sticky bottom-0 z-40 mt-6 bg-white px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-3px_14px_rgba(0,0,0,0.06)] lg:hidden">
         {anyCount > 0 && (
           <div className="pointer-events-none absolute bottom-full right-4 mb-3">
@@ -318,17 +632,14 @@ function ProductView({
         )}
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <div className={cx('text-[1.375rem] font-[900]', sale ? 'text-go-red' : 'text-go-ink')}>
-              {formatSum(line.price)} so&apos;m
+            <div className="text-[1.375rem] font-[900] text-go-ink">
+              {formatSum(purchase.line.price)} so&apos;m
             </div>
-            {sale && (
-              <div className="text-[0.8125rem] text-go-hint line-through">
-                {formatSum(line.old_price ?? product.price)} so&apos;m
-              </div>
-            )}
             {pack && <div className="text-[0.75rem] text-go-muted">{pack.name}</div>}
           </div>
-          <BuyControl p={purchase} />
+          <div className="w-[190px] shrink-0">
+            <BigBuyButton p={purchase} when={marketDeliveryLabel(partner)} />
+          </div>
         </div>
       </div>
     </>
@@ -357,7 +668,7 @@ function TopBar({ partner }: { partner?: Partner }) {
     'flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-[#F2F3F5] text-[#111] no-underline'
   return (
     <div className="sticky top-0 z-50 bg-white/[0.97] backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-[720px] items-center gap-2 px-3 lg:max-w-[1180px] lg:px-6">
+      <div className={cx(WRAP, 'flex h-14 items-center gap-2 px-3')}>
         <button
           type="button"
           aria-label="Orqaga"
@@ -368,7 +679,7 @@ function TopBar({ partner }: { partner?: Partner }) {
         </button>
         <Link
           href="/market/"
-          className="min-w-0 flex-1 truncate text-center text-[1.0625rem] font-[900] tracking-[-0.3px] text-go-ink no-underline"
+          className="min-w-0 flex-1 truncate text-center text-[1.0625rem] font-[900] tracking-[-0.3px] text-go-ink no-underline lg:text-left"
         >
           MilliyMarket
         </Link>
@@ -421,14 +732,16 @@ export default function MarketProductPage() {
     <div className="min-h-screen bg-white lg:pb-10">
       <TopBar partner={partner} />
       {loading ? (
-        <div className="mx-auto w-full max-w-[720px] px-3 lg:grid lg:max-w-[1180px] lg:grid-cols-2 lg:gap-8 lg:px-6">
-          <Skeleton className="aspect-square w-full !rounded-[24px]" />
-          <div className="px-1 pt-4 lg:pt-0">
-            <Skeleton className="h-8 w-1/2" />
-            <Skeleton className="mt-2 h-5 w-full" />
-            <Skeleton className="mt-1.5 h-5 w-2/3" />
-            <Skeleton className="mt-5 h-[120px] w-full" />
+        <div className={cx(WRAP, 'px-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8')}>
+          <div className="lg:grid lg:grid-cols-2 lg:gap-7">
+            <Skeleton className="aspect-square w-full !rounded-[24px]" />
+            <div className="px-1 pt-4 lg:pt-0">
+              <Skeleton className="h-8 w-1/2" />
+              <Skeleton className="mt-2 h-5 w-full" />
+              <Skeleton className="mt-1.5 h-5 w-2/3" />
+            </div>
           </div>
+          <Skeleton className="hidden h-[260px] w-full !rounded-[22px] lg:block" />
         </div>
       ) : partnerQ.isError || menuQ.isError ? (
         <EmptyState
