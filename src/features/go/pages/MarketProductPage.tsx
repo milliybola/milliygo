@@ -19,11 +19,14 @@ import type { BaseCategory, MarketProduct, Partner, Product } from '../lib/types
 import { cx, dealBadge, formatSum, marketDeliveryLabel } from '../lib/utils'
 import {
   IconBack,
+  IconBag,
   IconBasket,
   IconCheck,
   IconChevronRight,
   IconCopy,
+  IconReturn,
   IconShare,
+  IconShield,
   IconStar,
   IconStore,
   IconTruck,
@@ -341,21 +344,206 @@ function SellerCard({ partner }: { partner: Partner }) {
   )
 }
 
+/* ───────────────────────── Kafolat va qaytarish ───────────────────────── */
+
+/** Mijozga: kafolat (sotuvchidan) va qaytarish qoidasi (do'konniki; tovar "qaytarilmaydi" bo'lsa — shu) */
+function returnInfo(product: Product, partner: Partner): { title: string; text: string } | null {
+  if (product.non_returnable || partner.return_days === 0) {
+    return { title: 'Qaytarilmaydi', text: 'Olayotganda tovarni tekshirib oling.' }
+  }
+  if (partner.return_days == null) return null
+  return {
+    title: `${partner.return_days} kun ichida qaytarish`,
+    text: `${partner.return_note ? `${partner.return_note}. ` : ''}Olayotganda tovarni tekshirib oling.`,
+  }
+}
+
+function WarrantyCard({ product, partner }: { product: Product; partner: Partner }) {
+  const ret = returnInfo(product, partner)
+  if (!product.warranty_months && !ret) return null
+  return (
+    <div className="rounded-[22px] border border-solid border-go-line2 bg-white p-5">
+      <h3 className="m-0 text-[1.1875rem] font-[800] text-go-ink">Kafolat va qaytarish</h3>
+      {product.warranty_months ? (
+        <div className="mt-3 flex gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-go-bluesoft text-go-blue">
+            <IconShield size={19} />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[0.9375rem] font-[800] text-go-ink">
+              {product.warranty_months} oylik kafolat
+            </div>
+            <div className="mt-0.5 text-[0.8125rem] leading-[1.4] text-go-muted">
+              {product.warranty_note || 'Sotuvchidan'}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {ret && (
+        <div className={cx('flex gap-3', product.warranty_months ? 'mt-3.5' : 'mt-3')}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFF1E6] text-[#C2410C]">
+            <IconReturn size={19} />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[0.9375rem] font-[800] text-go-ink">{ret.title}</div>
+            <div className="mt-0.5 text-[0.8125rem] leading-[1.4] text-go-muted">{ret.text}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /* ───────────────────────── Tavsif tablari ───────────────────────── */
 
-function Details({ product, category }: { product: Product; category?: string }) {
+/** "**qalin**" → <b> (xavfsiz: faqat matn tugunlari) */
+function inline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+      <b key={i} className="font-[700] text-go-ink">
+        {part.slice(2, -2)}
+      </b>
+    ) : (
+      part
+    )
+  )
+}
+
+/** Sotuvchi tavsifi: "# " — sarlavha, "• " / "- " — ro'yxat, bo'sh qator — xatboshi */
+function RichDescription({ text }: { text: string }) {
+  const blocks: ReactNode[] = []
+  let list: string[] = []
+  let para: string[] = []
+  const flush = () => {
+    if (para.length) {
+      blocks.push(
+        <p key={`p${blocks.length}`} className="m-0 mt-3">
+          {para.map((l, i) => (
+            <span key={i}>
+              {i > 0 && <br />}
+              {inline(l)}
+            </span>
+          ))}
+        </p>
+      )
+      para = []
+    }
+    if (list.length) {
+      blocks.push(
+        <ul key={`u${blocks.length}`} className="m-0 mt-2 list-disc pl-5 marker:text-go-green">
+          {list.map((l, i) => (
+            <li key={i} className="mt-1">
+              {inline(l)}
+            </li>
+          ))}
+        </ul>
+      )
+      list = []
+    }
+  }
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line) {
+      flush()
+    } else if (/^#{1,3}\s+/.test(line)) {
+      flush()
+      blocks.push(
+        <h4 key={`h${blocks.length}`} className="m-0 mt-5 text-[1.0625rem] font-[800] text-go-ink">
+          {inline(line.replace(/^#{1,3}\s+/, ''))}
+        </h4>
+      )
+    } else if (/^[•\-*]\s+/.test(line)) {
+      if (para.length) {
+        const keep = list
+        list = []
+        flush()
+        list = keep
+      }
+      list.push(line.replace(/^[•\-*]\s+/, ''))
+    } else {
+      if (list.length) flush()
+      para.push(line)
+    }
+  }
+  flush()
+  return (
+    <div className="text-[0.9375rem] leading-[1.65] text-[#374151] [&>*:first-child]:mt-0">
+      {blocks}
+    </div>
+  )
+}
+
+type Spec = { name: string; value: string }
+
+/** Barcha xususiyatlar guruhlab: avval asosiylari (brend, kategoriya, kafolat...), keyin sotuvchi to'ldirganlari */
+function specGroups(product: Product, category?: string): [string, Spec[]][] {
+  const unitWord = product.unit === 'KG' ? 'kg' : 'dona'
+  const base: Spec[] = [
+    ...(product.brand ? [{ name: 'Brend', value: product.brand }] : []),
+    ...(category ? [{ name: 'Kategoriya', value: category }] : []),
+  ]
+  const groups = new Map<string, Spec[]>([['Asosiy', base]])
+  for (const a of product.attributes) {
+    const g = a.group.trim() || 'Asosiy'
+    if (!groups.has(g)) groups.set(g, [])
+    groups.get(g)!.push({ name: a.name, value: a.unit ? `${a.value} ${a.unit}` : a.value })
+  }
+  const extra: Spec[] = [
+    ...(product.warranty_months
+      ? [{ name: 'Kafolat', value: `${product.warranty_months} oy` }]
+      : []),
+    { name: 'Sotiladi', value: product.unit === 'KG' ? 'Kilogramm' : 'Dona' },
+    ...product.packagings.map((pk) => ({ name: pk.name, value: `${pk.multiplier} ${unitWord}` })),
+  ]
+  groups.set('Boshqa', [...(groups.get('Boshqa') || []), ...extra])
+  return [...groups.entries()].filter(([, rows]) => rows.length > 0)
+}
+
+/** Asosiy xususiyatlar — sahifa yuqorisida (shablondagi birinchi 5 tasi) */
+function KeySpecs({ product, onAll }: { product: Product; onAll: () => void }) {
+  const top = product.attributes.slice(0, 5)
+  if (!top.length) return null
+  return (
+    <div className="mt-5 border-0 border-t border-solid border-go-line2 pt-4">
+      <h3 className="m-0 mb-1.5 text-[0.9375rem] font-[800] text-go-ink">Asosiy xususiyatlar</h3>
+      {top.map((a) => (
+        <div key={a.name} className="flex gap-3 py-1 text-[0.875rem]">
+          <span className="w-[46%] shrink-0 text-go-muted">{a.name}</span>
+          <span className="min-w-0 font-[600] text-go-ink">
+            {a.unit ? `${a.value} ${a.unit}` : a.value}
+          </span>
+        </div>
+      ))}
+      {product.attributes.length > 0 && (
+        <button
+          type="button"
+          onClick={onAll}
+          className="mt-1.5 flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-[0.875rem] font-[800] text-go-green"
+        >
+          Barcha xususiyatlar <IconChevronRight size={16} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+type DetailsTab = 'desc' | 'specs'
+
+function Details({
+  product,
+  category,
+  tab,
+  setTab,
+}: {
+  product: Product
+  category?: string
+  tab: DetailsTab
+  setTab: (t: DetailsTab) => void
+}) {
   const desc = product.description.trim()
   const hasDesc = !!desc && desc.toLowerCase() !== product.name.toLowerCase()
-  const unitWord = product.unit === 'KG' ? 'kg' : 'dona'
-  const specs: [string, string][] = [
-    ...(product.brand ? [['Brend', product.brand] as [string, string]] : []),
-    ...(category ? [['Kategoriya', category] as [string, string]] : []),
-    ['Sotiladi', product.unit === 'KG' ? 'Kilogramm' : 'Dona'],
-    ...product.packagings.map(
-      (pk) => [pk.name, `${pk.multiplier} ${unitWord}`] as [string, string]
-    ),
-  ]
-  const [tab, setTab] = useState<'desc' | 'specs'>(hasDesc ? 'desc' : 'specs')
+  const shown: DetailsTab = hasDesc ? tab : 'specs'
+  const groups = specGroups(product, category)
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -372,14 +560,14 @@ function Details({ product, category }: { product: Product; category?: string })
   const barcode = product.barcode
 
   return (
-    <section className="px-4 lg:px-0">
+    <section id="tovar-tafsilot" className="scroll-mt-24 px-4 lg:px-0">
       <div className="flex gap-2">
         {hasDesc && (
-          <button type="button" onClick={() => setTab('desc')} className={tabCls(tab === 'desc')}>
+          <button type="button" onClick={() => setTab('desc')} className={tabCls(shown === 'desc')}>
             Tovar haqida
           </button>
         )}
-        <button type="button" onClick={() => setTab('specs')} className={tabCls(tab === 'specs')}>
+        <button type="button" onClick={() => setTab('specs')} className={tabCls(shown === 'specs')}>
           Xususiyatlar
         </button>
       </div>
@@ -396,22 +584,29 @@ function Details({ product, category }: { product: Product; category?: string })
           </button>
         </div>
       )}
-      {tab === 'desc' && hasDesc ? (
-        <p className="m-0 mt-4 whitespace-pre-line text-[0.9375rem] leading-[1.6] text-[#374151]">
-          {desc}
-        </p>
+      {shown === 'desc' ? (
+        <div className="mt-4 max-w-[760px]">
+          <RichDescription text={desc} />
+        </div>
       ) : (
-        <dl className="m-0 mt-3">
-          {specs.map(([k, v]) => (
-            <div
-              key={k}
-              className="flex gap-4 border-0 border-b border-dashed border-go-line2 py-2.5 text-[0.9375rem]"
-            >
-              <dt className="w-[40%] shrink-0 text-go-muted">{k}</dt>
-              <dd className="m-0 min-w-0 flex-1 font-[600] text-go-ink">{v}</dd>
+        <div className="mt-2 lg:grid lg:grid-cols-2 lg:gap-x-10">
+          {groups.map(([title, rows]) => (
+            <div key={title} className="lg:col-span-2 lg:grid lg:grid-cols-2 lg:gap-x-10">
+              <h4 className="m-0 mb-1 mt-4 text-[0.9375rem] font-[800] text-go-ink lg:col-span-2">
+                {title}
+              </h4>
+              {rows.map((r) => (
+                <div
+                  key={`${title}-${r.name}`}
+                  className="flex gap-4 border-0 border-b border-dashed border-go-line2 py-2.5 text-[0.9375rem]"
+                >
+                  <span className="w-[45%] shrink-0 text-go-muted">{r.name}</span>
+                  <span className="min-w-0 flex-1 font-[600] text-go-ink">{r.value}</span>
+                </div>
+              ))}
             </div>
           ))}
-        </dl>
+        </div>
       )}
     </section>
   )
@@ -493,6 +688,7 @@ function ProductView({
   // Xarid bloki ekrandan chiqib ketsa — tepada ixcham panel chiqadi (kompyuter)
   const boxRef = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
+  const [tab, setTab] = useState<DetailsTab>('desc')
   useEffect(() => {
     const el = boxRef.current
     if (!el) return
@@ -564,6 +760,11 @@ function ProductView({
                   <span>{partner.name}</span>
                 </Link>
               </div>
+              {product.sold_label && (
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[0.8125rem] font-[700] text-go-green">
+                  <IconBag size={14} /> {product.sold_label} ta sotildi
+                </div>
+              )}
               {product.stock_quantity != null &&
                 product.stock_quantity > 0 &&
                 product.stock_quantity <= 5 && (
@@ -577,8 +778,19 @@ function ProductView({
                 <ProductOptionsBlock p={purchase} />
               </div>
 
+              <KeySpecs
+                product={product}
+                onAll={() => {
+                  setTab('specs')
+                  document
+                    .getElementById('tovar-tafsilot')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }}
+              />
+
               {/* Telefonda — yetkazish va sotuvchi shu yerda */}
               <div className="mt-4 flex flex-col gap-3 lg:hidden">
+                <WarrantyCard product={product} partner={partner} />
                 <DeliveryCard partner={partner} />
                 <SellerCard partner={partner} />
               </div>
@@ -586,7 +798,7 @@ function ProductView({
           </div>
 
           <div className="mt-8">
-            <Details product={product} category={cat?.name} />
+            <Details product={product} category={cat?.name} tab={tab} setTab={setTab} />
           </div>
         </div>
 
@@ -595,6 +807,7 @@ function ProductView({
           <div ref={boxRef}>
             <BuyBox p={purchase} partner={partner} />
           </div>
+          <WarrantyCard product={product} partner={partner} />
           <DeliveryCard partner={partner} />
           <SellerCard partner={partner} />
         </aside>

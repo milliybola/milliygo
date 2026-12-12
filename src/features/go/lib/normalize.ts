@@ -92,6 +92,8 @@ export function normalizePartner(j: any): Partner {
     partner_type: type === 'SHOP' ? 'SHOP' : 'RESTAURANT',
     shop_kind: type === 'SHOP' && j?.shop_kind === 'MARKET' ? 'MARKET' : 'GROCERY',
     delivery_days: toNumOrNull(j?.delivery_days),
+    return_days: toNumOrNull(j?.return_days),
+    return_note: cleanText(j?.return_note) ?? '',
     supports_pickup: j?.supports_pickup !== false,
     opening_hours: j?.opening_hours && typeof j.opening_hours === 'object' ? j.opening_hours : null,
     min_order_amount: toNum(j?.min_order_amount),
@@ -207,6 +209,20 @@ export function normalizeProduct(j: any, categoryUuid?: string): Product {
     brand: cleanText(j?.brand) ?? undefined,
     packagings: normalizePackagings(j?.packagings),
     stock_quantity: toNumOrNull(j?.stock_quantity),
+    attributes: Array.isArray(j?.attributes)
+      ? j.attributes
+          .filter((a: any) => a && a.name && a.value)
+          .map((a: any) => ({
+            name: String(a.name),
+            value: String(a.value),
+            unit: String(a.unit || ''),
+            group: String(a.group || ''),
+          }))
+      : [],
+    warranty_months: toNumOrNull(j?.warranty_months),
+    warranty_note: cleanText(j?.warranty_note) ?? '',
+    non_returnable: j?.non_returnable === true,
+    sold_label: cleanText(j?.sold_label) ?? null,
   }
 }
 

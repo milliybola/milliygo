@@ -60,6 +60,9 @@ export interface Partner {
   shop_kind: ShopKind
   /** MilliyMarket: sotuvchi necha kunda yetkazadi (0 — bugun, 1 — ertaga). null — daqiqada */
   delivery_days: number | null
+  /** MilliyMarket qaytarish: 0 — qaytarilmaydi, N — N kun ichida; null — ko'rsatilmaydi */
+  return_days: number | null
+  return_note: string
   /** Tarif bo'yicha olib ketish mumkinmi (eski API'da maydon yo'q — true) */
   supports_pickup: boolean
   opening_hours?: OpeningHours | null
@@ -172,6 +175,20 @@ export interface Product {
   packagings: ProductPackaging[]
   /** Qoldiq (faqat do'kon): null — cheklanmagan, 0 — tugagan */
   stock_quantity: number | null
+  /** MilliyMarket: xususiyatlar (guruh bo'yicha ko'rsatiladi), kafolat, qaytarilmaydigan, "50+" ta sotildi */
+  attributes: ProductAttribute[]
+  warranty_months: number | null
+  warranty_note: string
+  non_returnable: boolean
+  sold_label: string | null
+}
+
+export interface ProductAttribute {
+  name: string
+  value: string
+  unit: string
+  /** Bo'sh — "Asosiy" */
+  group: string
 }
 
 /** MilliyMarket lentasidagi tovar sotuvchisi (GET /market/products/ → seller) */
