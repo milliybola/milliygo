@@ -305,6 +305,7 @@ export function normalizeBaseCategory(c: any): BaseCategory {
     logo: absUrl(c?.logo),
     category_type: c?.category_type,
     shop_kind: c?.shop_kind === 'MARKET' ? 'MARKET' : 'GROCERY',
+    parent: c?.parent ? String(c.parent) : null,
     partner_uuids: (Array.isArray(c?.partners) ? c.partners : []).map((p: any) =>
       String(p?.uuid ?? p)
     ),

@@ -156,7 +156,10 @@ function ProductCard({ p }: { p: MarketProduct }) {
 export default function MarketPage() {
   const [text, setText] = useState('')
   const q = useDebounced(text.trim())
-  const [category, setCategory] = useState<string | null>(null)
+  // Asosiy kategoriya va (ixtiyoriy) uning subkategoriyasi; lenta eng ichkisini oladi
+  const [parentCat, setParentCat] = useState<string | null>(null)
+  const [subCat, setSubCat] = useState<string | null>(null)
+  const category = subCat ?? parentCat
   const [pickup, setPickup] = useState(false)
   const [discount, setDiscount] = useState(false)
   const [sort, setSort] = useState<MarketSort>('popular')
@@ -170,7 +173,11 @@ export default function MarketPage() {
   )
   const productsQ = useMarketProducts(query)
 
-  const categories = (categoriesQ.data || []).filter((c) => c.partner_uuids.length > 0)
+  // Hamkor soniga qaramaymiz: ko'rinishini superadmin'dagi "faol" belgisi hal qiladi
+  // (ro'yxat hamma uchun keshlanadi, test sotuvchilar u yerda hisobga olinmaydi)
+  const allCats = categoriesQ.data || []
+  const categories = allCats.filter((c) => !c.parent)
+  const subcategories = parentCat ? allCats.filter((c) => c.parent === parentCat) : []
   const sellers = useMemo(() => sellersQ.data || [], [sellersQ.data])
   // Do'kon bannerlaridan faqat MilliyMarket sotuvchilariniki
   const banners = useMemo(() => {
@@ -181,12 +188,17 @@ export default function MarketPage() {
   const total = productsQ.data?.pages[0]?.count ?? 0
   const filtered = !!(category || query.q || pickup || discount)
   const sortInfo = SORTS.find((s) => s.value === sort) || SORTS[0]
-  const activeCat = categories.find((c) => c.uuid === category)
+  const activeCat = allCats.find((c) => c.uuid === category)
   const sectionTitle = query.q ? 'Qidiruv natijalari' : activeCat?.name || sortInfo.title
+
+  const pickCategory = (id: string | null) => {
+    setParentCat(id)
+    setSubCat(null)
+  }
 
   const reset = () => {
     setText('')
-    setCategory(null)
+    pickCategory(null)
     setPickup(false)
     setDiscount(false)
   }
@@ -267,13 +279,13 @@ export default function MarketPage() {
                 ))
               : [null, ...categories].map((c) => {
                   const id = c?.uuid ?? null
-                  const on = category === id
+                  const on = parentCat === id
                   return (
                     <button
                       key={id ?? 'all'}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => setCategory(id)}
+                      onClick={() => pickCategory(id)}
                       className="flex w-[78px] shrink-0 cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent px-0 pb-1 pt-0"
                     >
                       <span
@@ -309,6 +321,40 @@ export default function MarketPage() {
                     </button>
                   )
                 })}
+          </div>
+        </div>
+      )}
+
+      {/* Subkategoriyalar — asosiy kategoriya tanlanganda */}
+      {subcategories.length > 0 && (
+        <div className="mx-auto mt-2 w-full max-w-[720px] lg:max-w-[1180px] lg:px-6">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 lg:px-0">
+            {[null, ...subcategories].map((s) => {
+              const on = subCat === (s?.uuid ?? null)
+              return (
+                <button
+                  key={s?.uuid ?? 'all'}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setSubCat(s?.uuid ?? null)}
+                  className={cx(
+                    'flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[12px] border border-solid px-3 text-[0.813rem] font-[600] transition-colors',
+                    on
+                      ? 'border-go-green bg-go-soft text-go-green'
+                      : 'border-go-line2 bg-white text-[#374151]'
+                  )}
+                >
+                  {s?.logo && (
+                    <Img
+                      src={s.logo}
+                      alt=""
+                      className="h-5 w-5 bg-transparent [&_img]:object-contain"
+                    />
+                  )}
+                  {s ? s.name : 'Hammasi'}
+                </button>
+              )
+            })}
           </div>
         </div>
       )}

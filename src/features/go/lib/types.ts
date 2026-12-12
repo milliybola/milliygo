@@ -262,6 +262,8 @@ export interface BaseCategory {
   logo: string | null
   category_type?: string
   shop_kind?: ShopKind
+  /** Ota kategoriya uuid'si (subkategoriya bo'lsa), aks holda null */
+  parent?: string | null
   partner_uuids: string[]
 }
 

@@ -173,7 +173,8 @@ export default function PartnersListPage({ type }: { type: PartnerType }) {
   const catsQ = useBaseCategories(type, shopKind)
 
   const banners = useMemo(() => bannersQ.data || [], [bannersQ.data])
-  const categories = useMemo(() => catsQ.data || [], [catsQ.data])
+  // Subkategoriyalar bu ro'yxatda ko'rsatilmaydi — faqat asosiy kategoriyalar
+  const categories = useMemo(() => (catsQ.data || []).filter((c) => !c.parent), [catsQ.data])
   const all = useMemo(() => partnersQ.data || [], [partnersQ.data])
 
   const deliverable = useMemo(
