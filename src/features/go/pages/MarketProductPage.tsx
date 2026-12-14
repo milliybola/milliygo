@@ -417,7 +417,10 @@ function RichDescription({ text }: { text: string }) {
   const flush = () => {
     if (para.length) {
       blocks.push(
-        <p key={`p${blocks.length}`} className="m-0 mt-3">
+        <p
+          key={`p${blocks.length}`}
+          className="m-0 mt-3 text-[0.9375rem] leading-[1.65] tracking-normal text-[#374151]"
+        >
           {para.map((l, i) => (
             <span key={i}>
               {i > 0 && <br />}
