@@ -3,6 +3,7 @@ import type { MarketProduct } from '../../lib/types'
 import { cx, formatSum, marketDeliveryLabel } from '../../lib/utils'
 import { IconCart, IconStar } from '../../ui/icons'
 import { Img } from '../../ui/primitives'
+import { variantHint } from './VariantPicker'
 
 export const marketProductHref = (productUuid: string, sellerUuid: string) =>
   `/market/product/?id=${productUuid}&seller=${sellerUuid}`
@@ -18,6 +19,9 @@ export default function MarketProductCard({
   const hasDiscount = p.final_price < p.price
   const pct = hasDiscount ? Math.round((1 - p.final_price / p.price) * 100) : 0
   const delivery = marketDeliveryLabel(p.seller)
+  // Variantli tovar: sarlavha, "3 rang" va eng arzon variant narxi ("… so'mdan")
+  const vs = p.variant_summary
+  const fromPrice = vs && vs.price_from < vs.price_to ? vs.price_from : null
   return (
     <Link
       href={marketProductHref(p.uuid, p.seller.uuid)}
@@ -32,7 +36,7 @@ export default function MarketProductCard({
           alt={p.name}
           className="aspect-square w-full bg-[#F4F5F7] [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.04]"
         />
-        {pct > 0 && (
+        {pct > 0 && fromPrice == null && (
           <span className="absolute left-2 top-2 rounded-[8px] bg-go-bright px-2 py-[3px] text-[0.75rem] font-[800] text-white">
             −{pct}%
           </span>
@@ -45,8 +49,11 @@ export default function MarketProductCard({
       </div>
       <div className="flex flex-1 flex-col p-2.5 pt-2">
         <div className="line-clamp-2 min-h-[2.5em] text-[0.875rem] font-[500] leading-[1.25] text-[#111827]">
-          {p.name}
+          {vs ? p.variant_title || p.name : p.name}
         </div>
+        {vs && (
+          <div className="mt-1 text-[0.75rem] font-[600] text-go-muted">{variantHint(vs)}</div>
+        )}
         <div className="mt-1 flex items-center gap-1 text-[0.75rem] text-go-muted">
           {p.seller.rating > 0 && (
             <>
@@ -63,9 +70,12 @@ export default function MarketProductCard({
         <div className="mt-auto flex items-end gap-2 pt-2">
           <div className="min-w-0 flex-1">
             <div className="truncate text-[1rem] font-[900] tracking-[-0.3px] text-go-ink">
-              {formatSum(p.final_price)} so&apos;m
+              {formatSum(fromPrice ?? p.final_price)} so&apos;m
             </div>
-            {hasDiscount && (
+            {fromPrice != null && (
+              <div className="truncate text-[0.75rem] text-go-muted">eng arzon variant</div>
+            )}
+            {hasDiscount && fromPrice == null && (
               <div className="truncate text-[0.75rem] text-go-hint line-through">
                 {formatSum(p.price)} so&apos;m
               </div>

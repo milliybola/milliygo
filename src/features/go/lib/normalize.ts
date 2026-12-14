@@ -21,6 +21,7 @@ import type {
   UserAddress,
   UserNotification,
   UserProfile,
+  VariantSummary,
 } from './types'
 import { absUrl, cleanText, parseApiDate, toNum, toNumOrNull } from './utils'
 
@@ -223,6 +224,27 @@ export function normalizeProduct(j: any, categoryUuid?: string): Product {
     warranty_note: cleanText(j?.warranty_note) ?? '',
     non_returnable: j?.non_returnable === true,
     sold_label: cleanText(j?.sold_label) ?? null,
+    variant_group: cleanText(j?.variant_group) ?? null,
+    variant_axes: Array.isArray(j?.variant_axes) ? j.variant_axes.map(String) : [],
+    variant_values:
+      j?.variant_values && typeof j.variant_values === 'object'
+        ? Object.fromEntries(Object.entries(j.variant_values).map(([k, v]) => [k, String(v ?? '')]))
+        : {},
+    variant_title: cleanText(j?.variant_title) ?? '',
+  }
+}
+
+function normalizeVariantSummary(s: any): VariantSummary | null {
+  if (!s || typeof s !== 'object' || !(toNum(s.count) > 1)) return null
+  const axes: string[] = Array.isArray(s.axes) ? s.axes.map(String) : []
+  const options: Record<string, string[]> = {}
+  for (const a of axes) options[a] = Array.isArray(s.options?.[a]) ? s.options[a].map(String) : []
+  return {
+    count: toNum(s.count),
+    axes,
+    options,
+    price_from: toNum(s.price_from),
+    price_to: toNum(s.price_to),
   }
 }
 
@@ -250,7 +272,11 @@ export function normalizeMarketPage(body: any): MarketPage {
     hasNext: d?.has_next === true,
     products: rows
       .filter((r) => r && r.seller && r.seller.uuid)
-      .map((r) => ({ ...normalizeProduct(r), seller: normalizeMarketSeller(r.seller) })),
+      .map((r) => ({
+        ...normalizeProduct(r),
+        seller: normalizeMarketSeller(r.seller),
+        variant_summary: normalizeVariantSummary(r.variant_summary),
+      })),
   }
 }
 

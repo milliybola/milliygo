@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import MarketProductCard from '../components/market/MarketProductCard'
+import VariantPicker, { summaryOf, variantMembers } from '../components/market/VariantPicker'
 import {
   BuyControl,
   GoldCartButton,
@@ -484,6 +485,10 @@ function specGroups(product: Product, category?: string): [string, Spec[]][] {
   const base: Spec[] = [
     ...(product.brand ? [{ name: 'Brend', value: product.brand }] : []),
     ...(category ? [{ name: 'Kategoriya', value: category }] : []),
+    // Tanlangan variant: Rang, Xotira...
+    ...product.variant_axes
+      .filter((a) => product.variant_values[a])
+      .map((a) => ({ name: a, value: product.variant_values[a] })),
   ]
   const groups = new Map<string, Spec[]>([['Asosiy', base]])
   for (const a of product.attributes) {
@@ -680,13 +685,33 @@ function ProductView({
 
   // O'xshash tovarlar: shu platforma kategoriyasidan, boshqa sotuvchilar ham
   const similarQ = useMarketProducts({ category: baseCategory }, !!baseCategory)
+  const group = product.variant_group
   const similar: MarketProduct[] = (similarQ.data?.pages[0]?.products || [])
-    .filter((p) => p.uuid !== product.uuid)
+    .filter((p) => p.uuid !== product.uuid && (!group || p.variant_group !== group))
     .slice(0, 10)
+  // Shu do'kondan yana: variantli tovar — bitta karta (asosiysi), joriy tovar guruhi chiqarilmaydi
   const more = sameSeller
-    .filter((p) => p.uuid !== product.uuid && p.is_available)
+    .filter(
+      (p) =>
+        p.uuid !== product.uuid &&
+        p.is_available &&
+        (!p.variant_group || p.variant_group === p.uuid) &&
+        (!group || p.variant_group !== group)
+    )
     .slice(0, 10)
-    .map((p) => asMarket(p, partner))
+    .map((p) => ({
+      ...asMarket(p, partner),
+      variant_summary: summaryOf(variantMembers(p, sameSeller)),
+    }))
+
+  // Variantlar (rang, o'lcham): tanlansa — shu variant tovariga o'tiladi (havola ham o'zgaradi)
+  const router = useRouter()
+  const members = variantMembers(product, sameSeller)
+  const pickVariant = (uuid: string) =>
+    router.replace(`/market/product/?id=${uuid}&seller=${partner.uuid}`, undefined, {
+      shallow: true,
+      scroll: false,
+    })
 
   // Xarid bloki ekrandan chiqib ketsa — tepada ixcham panel chiqadi (kompyuter)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -780,6 +805,8 @@ function ProductView({
                 <PackagingPicker p={purchase} />
                 <ProductOptionsBlock p={purchase} />
               </div>
+
+              <VariantPicker product={product} members={members} onPick={pickVariant} />
 
               <KeySpecs
                 product={product}

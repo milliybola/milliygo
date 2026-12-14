@@ -181,6 +181,21 @@ export interface Product {
   warranty_note: string
   non_returnable: boolean
   sold_label: string | null
+  /** MilliyMarket variantlari: guruh = asosiy tovar uuid'i (variant bo'lmasa null), o'qlar va shu variant qiymatlari */
+  variant_group: string | null
+  variant_axes: string[]
+  variant_values: Record<string, string>
+  /** Variantsiz sarlavha: "Smartfon Nova A55" (name esa "…, Ko'k, 8/256 GB") */
+  variant_title: string
+}
+
+/** Lentadagi variantli tovar kartasi uchun: nechta variant, o'q qiymatlari, narx oralig'i */
+export interface VariantSummary {
+  count: number
+  axes: string[]
+  options: Record<string, string[]>
+  price_from: number
+  price_to: number
 }
 
 export interface ProductAttribute {
@@ -207,6 +222,7 @@ export interface MarketSeller {
 
 export interface MarketProduct extends Product {
   seller: MarketSeller
+  variant_summary?: VariantSummary | null
 }
 
 export interface MarketPage {
