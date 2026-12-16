@@ -13,6 +13,7 @@ import { LocationCard } from '../layout/GoHeader'
 import { SUPPORT_TELEGRAM } from '../layout/GoFooter'
 import { useBanners, useOrders, usePartners } from '../lib/queries'
 import { useMarketEnabled, useUi, useUserLocation } from '../lib/session'
+import { useWeddingCars } from '../lib/wedding'
 import type { Partner } from '../lib/types'
 import { isOpenNow, zoneFor } from '../lib/utils'
 import {
@@ -28,7 +29,7 @@ import {
   IconTaxi,
   IconTruck,
 } from '../ui/icons'
-import { Button, Notice, Page, SectionTitle, SeeAll, Skeleton } from '../ui/primitives'
+import { Button, Img, Notice, Page, SectionTitle, SeeAll, Skeleton } from '../ui/primitives'
 
 /** Ilovadagi xizmat kartasi: rasm, pastki chapda to'q matn, pastki o'ngda oq doirada rangli strelka */
 function ServiceCard({
@@ -230,6 +231,8 @@ export default function HomePage() {
   const { lat, lng, hasLocation } = useUserLocation()
   const setLocationOpen = useUi((s) => s.setLocationOpen)
   const marketOn = useMarketEnabled()
+  // To'y mashinalari: bo'lim ochilmagan bo'lsa server bo'sh ro'yxat beradi — karta chiqmaydi
+  const weddingCars = useWeddingCars().data?.cars || []
   const { neighborhoods } = useNeighborhoods()
   const partnersQ = usePartners()
   const bannersQ = useBanners()
@@ -328,6 +331,32 @@ export default function HomePage() {
             <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#4F46E5] transition-transform group-hover:translate-x-0.5">
               <IconChevronRight size={21} />
             </span>
+          </Link>
+        )}
+        {weddingCars.length > 0 && (
+          <Link
+            href="/toy-mashinalari/"
+            className="group mt-3 flex items-center gap-3 rounded-[20px] bg-gradient-to-r from-[#FFF7D6] to-[#FFEEF1] px-4 py-3.5 no-underline lg:mt-4 lg:px-5"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="text-[1.0625rem] font-[900] tracking-[-0.4px] text-[#111] lg:text-[1.25rem]">
+                  To&apos;y mashinalari
+                </span>
+                <span className="rounded-[7px] bg-[#E5484D] px-1.5 py-[2px] text-[0.656rem] font-[800] text-white">
+                  Yangi
+                </span>
+              </span>
+              <span className="mt-1 block text-[0.781rem] font-[500] leading-snug text-[#3A3F47] lg:text-[0.875rem]">
+                To&apos;yingizga chiroyli mashina topamiz. Rasmini ko&apos;ring va egasiga
+                to&apos;g&apos;ridan-to&apos;g&apos;ri qo&apos;ng&apos;iroq qiling.
+              </span>
+            </span>
+            <Img
+              src={weddingCars[0].image}
+              alt=""
+              className="h-[68px] w-[92px] shrink-0 rounded-[14px]"
+            />
           </Link>
         )}
         {active.length > 0 && (
