@@ -361,6 +361,7 @@ export default function HomePage() {
                 href="/toy-mashinalari/"
                 title="To'y mashinalari"
                 image="/go/svc_wedding.webp"
+                badge="Yangi"
               />
             )}
           </div>
