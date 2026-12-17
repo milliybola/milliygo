@@ -38,28 +38,41 @@ function ServiceCard({
   subtitle,
   image,
   accent,
+  tint,
 }: {
   href: string
   title: string
   subtitle: string
   image: string
   accent: string
+  /** Rasm o'rniga 3D ikonka: shu rangli fon ustida markazda (MilliyMarket, To'y mashinalari) */
+  tint?: string
 }) {
   return (
     <Link
       href={href}
       className="group relative block aspect-[902/772] overflow-hidden rounded-[22px] bg-[#FFF4CC] no-underline lg:aspect-auto lg:h-[250px]"
     >
+      {tint && <div className="absolute inset-0" style={{ background: tint }} />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={image}
         alt=""
-        className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+        className={
+          tint
+            ? 'absolute left-1/2 top-[6%] h-[62%] -translate-x-1/2 object-contain transition-transform duration-300 group-hover:scale-[1.03]'
+            : 'absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]'
+        }
       />
       <div className="absolute inset-x-0 bottom-0 hidden h-[40%] bg-gradient-to-t from-white/90 via-white/45 to-transparent lg:block" />
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-1.5 pb-[9px] pl-[11px] pr-[9px] lg:pb-4 lg:pl-5 lg:pr-4">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[1.0625rem] font-[900] leading-none tracking-[-0.4px] text-[#111] lg:text-[1.5rem]">
+          <div
+            className={cx(
+              'truncate font-[900] leading-none tracking-[-0.4px] text-[#111] lg:text-[1.5rem]',
+              tint ? 'text-[0.9375rem]' : 'text-[1.0625rem]'
+            )}
+          >
             {title}
           </div>
           <div className="mt-0.5 line-clamp-2 text-[0.656rem] font-[500] leading-[1.15] text-[#374151] lg:mt-1 lg:text-[0.9rem]">
@@ -333,7 +346,27 @@ export default function HomePage() {
             </button>
           </Notice>
         )}
-        {/* Hududdan tashqarida faqat u yerda ham ishlaydigan xizmatlar: MilliyMarket va To'y mashinalari */}
+        {/* Har doim 2 ta asosiy xizmat. Hududdan tashqarida — u yerda ham ishlaydiganlari katta bo'lib turadi */}
+        {outsideArea && (
+          <div className="mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4">
+            <ServiceCard
+              href="/market/"
+              title="MilliyMarket"
+              subtitle="Kiyim, texnika va boshqa mahsulotlar"
+              image="/go/svc_market.webp"
+              accent="#6366F1"
+              tint="#C8CEFC"
+            />
+            <ServiceCard
+              href="/toy-mashinalari/"
+              title="To'y mashinalari"
+              subtitle="ZAGS va kortej uchun mashinalar"
+              image="/go/svc_wedding.webp"
+              accent="#E11D48"
+              tint="#FECAD7"
+            />
+          </div>
+        )}
         {!outsideArea && (
           <div className="mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4">
             <ServiceCard
@@ -353,7 +386,7 @@ export default function HomePage() {
           </div>
         )}
         {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
-        {(marketOn || weddingCars.length > 0 || (taxiOn && !outsideArea)) && (
+        {!outsideArea && (marketOn || weddingCars.length > 0 || taxiOn) && (
           <div className="mt-4 flex gap-4 lg:mt-5 lg:gap-6">
             {taxiOn && !outsideArea && (
               <ServiceIcon
