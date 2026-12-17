@@ -130,6 +130,27 @@ function saveRecent(p: Place) {
 
 /* ───────────────────────── Xarita kartasi ───────────────────────── */
 
+const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving'
+const roadCache = new globalThis.Map<string, LatLng[]>()
+
+/** Ikki nuqta orasidagi yo'l bo'yicha chiziq ([lat, lng] ro'yxati) yoki null */
+async function roadRoute(a: LatLng, b: LatLng, signal: AbortSignal): Promise<LatLng[] | null> {
+  const k = `${a[0].toFixed(4)},${a[1].toFixed(4)};${b[0].toFixed(4)},${b[1].toFixed(4)}`
+  const hit = roadCache.get(k)
+  if (hit) return hit
+  const r = await fetch(
+    `${OSRM_URL}/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`,
+    { signal }
+  )
+  if (!r.ok) return null
+  const j = await r.json()
+  const c: [number, number][] | undefined = j?.routes?.[0]?.geometry?.coordinates
+  if (!c || c.length < 2) return null
+  const coords = c.map(([lng, lat]) => [lat, lng] as LatLng)
+  roadCache.set(k, coords)
+  return coords
+}
+
 const MAP_OPTIONS = {
   suppressMapOpenBlock: true,
   maxZoom: 18,
@@ -151,16 +172,37 @@ function MapCard({
   height?: string
 }) {
   const [map, setMap] = useState<any>(null)
+  // Chiziq: haydovchi kelayotgan bo'lsa — mashinadan olib ketish joyiga, aks holda — yo'nalish
+  const line: [LatLng, LatLng] | null =
+    car && from ? [car, from] : car && to ? [car, to] : from && to ? [from, to] : null
+  // Yo'l bo'yicha marshrut (OSRM, OpenStreetMap yo'llari); mashina har 3 soniyada siljiydi —
+  // ~100 m aniqlikda qayta so'raladi. Topilmasa — to'g'ri chiziq qoladi.
+  const lineKey = line ? line.map((p) => p.map((v) => v.toFixed(3)).join(',')).join(';') : ''
+  const [road, setRoad] = useState<{ key: string; coords: LatLng[] } | null>(null)
+  useEffect(() => {
+    if (!line || !lineKey) return
+    const ctl = new AbortController()
+    roadRoute(line[0], line[1], ctl.signal)
+      .then((coords) => {
+        if (coords) setRoad({ key: lineKey, coords })
+      })
+      .catch(() => {})
+    return () => ctl.abort()
+  }, [lineKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const routeLine: LatLng[] | null =
+    road && road.key === lineKey ? [line![0], ...road.coords, line![1]] : line
+
   const pts = [from, to, car].filter(Boolean) as LatLng[]
-  const key = JSON.stringify(pts)
+  const fitPts = routeLine && routeLine.length > 2 ? [...pts, ...routeLine] : pts
+  const key = JSON.stringify(pts) + (routeLine?.length ?? 0)
   useEffect(() => {
     if (!map || !pts.length) return
     if (pts.length === 1) {
       map.setCenter(pts[0], 16, { duration: 250 })
       return
     }
-    const lats = pts.map((p) => p[0])
-    const lngs = pts.map((p) => p[1])
+    const lats = fitPts.map((p) => p[0])
+    const lngs = fitPts.map((p) => p[1])
     map.setBounds(
       [
         [Math.min(...lats), Math.min(...lngs)],
@@ -169,10 +211,6 @@ function MapCard({
       { checkZoomRange: true, zoomMargin: [44, 44, 44, 44], duration: 250 }
     )
   }, [map, key]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Chiziq: haydovchi kelayotgan bo'lsa — mashinadan olib ketish joyiga, aks holda — yo'nalish
-  const line: [LatLng, LatLng] | null =
-    car && from ? [car, from] : car && to ? [car, to] : from && to ? [from, to] : null
 
   return (
     <div className={cx('relative overflow-hidden rounded-[22px] bg-[#EEF0EA]', height)}>
@@ -185,9 +223,9 @@ function MapCard({
           if (m && m !== map) setMap(m)
         }}
       >
-        {line && (
+        {routeLine && (
           <Polyline
-            geometry={line}
+            geometry={routeLine}
             options={{
               strokeColor: '#111111',
               strokeWidth: 4,
