@@ -72,12 +72,12 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
 
   if (NO_LAYOUT.some((p) => pathname.includes(p))) return <>{children}</>
 
-  // Taksi: xarita butun ekranda — telefonda sayt sarlavhasi/pastki menyusi yo'q, kompyuterda faqat sarlavha
+  // Taksi: o'z sarlavhasi va pastki «chaqirish» paneli bor — telefonda sayt sarlavhasi/menyusi yo'q
   if (pathname === '/taksi' || pathname.startsWith('/taksi/'))
     return (
-      <div className="flex h-[100dvh] flex-col overflow-hidden bg-white">
+      <div className="flex min-h-screen flex-col bg-white">
         <GoHeader hideOnMobile />
-        <main className="relative min-h-0 flex-1">{children}</main>
+        <main className="flex-grow">{children}</main>
       </div>
     )
 

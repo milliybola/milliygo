@@ -21,12 +21,33 @@ export interface RidePlace {
   lng: number | null
 }
 
+export interface TaxiTariff {
+  code: string
+  name: string
+  description: string
+  seats: number
+  price: number
+  nearby_drivers: number
+  eta_min: number | null
+}
+
 export interface TaxiQuote {
   distance_km: number
   duration_min: number
   price: number
   nearby_drivers: number
+  tariffs?: TaxiTariff[]
+  women_available?: boolean
+  women_surcharge?: number
 }
+
+/** Tarif rasmi (3D, Figma AI) — kod bo'yicha; noma'lum tarifga «Oddiy» rasmi */
+export const TARIFF_IMAGES: Record<string, string> = {
+  ECONOMY: '/go/taxi_economy.webp',
+  comfort: '/go/taxi_comfort.webp',
+  oilaviy: '/go/taxi_family.webp',
+}
+export const tariffImage = (code: string) => TARIFF_IMAGES[code] || TARIFF_IMAGES.ECONOMY
 
 export interface RideDriver {
   name: string
@@ -68,6 +89,13 @@ export interface RideOrder {
   rating: number | null
   cancelled_by: string
   sos_phone: string
+  tariff?: { code: string; name: string }
+  women_only?: boolean
+  created_at?: string | null
+  accepted_at?: string | null
+  arrived_at?: string | null
+  started_at?: string | null
+  completed_at?: string | null
 }
 
 export const FINAL_STATUSES: RideStatus[] = ['COMPLETED', 'CANCELLED', 'EXPIRED']
@@ -110,15 +138,31 @@ async function call<T>(method: 'get' | 'post', url: string, data?: any): Promise
 
 export const fetchRidesConfig = () => call<RidesConfig>('get', '/rides/config/')
 
-export const quoteTaxi = (from: RidePlace, to: RidePlace) =>
+export const quoteTaxi = (from: RidePlace, to: RidePlace, womenOnly = false) =>
   call<TaxiQuote>('post', '/rides/quote/', {
     kind: 'CITY_TAXI',
     from: { lat: from.lat, lng: from.lng },
     to: { lat: to.lat, lng: to.lng },
+    women_only: womenOnly,
   })
 
-export const createTaxiOrder = (from: RidePlace, to: RidePlace, price: number, comment: string) =>
-  call<RideOrder>('post', '/rides/orders/', { kind: 'CITY_TAXI', from, to, price, comment })
+export const createTaxiOrder = (
+  from: RidePlace,
+  to: RidePlace,
+  price: number,
+  comment: string,
+  tariff = 'ECONOMY',
+  womenOnly = false
+) =>
+  call<RideOrder>('post', '/rides/orders/', {
+    kind: 'CITY_TAXI',
+    from,
+    to,
+    price,
+    comment,
+    tariff,
+    women_only: womenOnly,
+  })
 
 export const fetchActiveRide = () => call<RideOrder | null>('get', '/rides/orders/active/')
 export const fetchRide = (uuid: string) => call<RideOrder>('get', `/rides/orders/${uuid}/`)
