@@ -1019,14 +1019,32 @@ function MapView({
 /* ───────────────────────── Kirish nuqtasi ───────────────────────── */
 
 /** Telefon va planshet uchun manzil tanlash: superapp'dagi bottom sheet + to'liq ekran xarita sahifasi */
-export default function LocationPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
-  // Har ochilganda holat yangidan boshlanadi (sheet ko`rinishi)
-  if (!open || typeof document === 'undefined') return null
-  return <PickerInner onClose={onClose} />
+/** Tanlangan nuqta ([LocationPicker] `onPick` bilan ochilganda) */
+export interface PickedPlace {
+  lat: number
+  lng: number
+  address: string
+  inside: boolean
 }
 
-function PickerInner({ onClose }: { onClose: () => void }) {
-  const { location, setLocation, setIsInServiceArea } = useLocationStore()
+interface PickerProps {
+  open: boolean
+  onClose: () => void
+  /** Berilsa — yetkazish manzili o'zgarmaydi, tanlangan nuqta shu yerga qaytadi (masalan, taksi manzili) */
+  onPick?: (p: PickedPlace) => void
+  /** `onPick` rejimida xarita shu nuqtadan ochiladi */
+  initial?: { lat: number; lng: number } | null
+}
+
+export default function LocationPicker({ open, onClose, onPick, initial }: PickerProps) {
+  // Har ochilganda holat yangidan boshlanadi (sheet ko`rinishi)
+  if (!open || typeof document === 'undefined') return null
+  return <PickerInner onClose={onClose} onPick={onPick} initial={initial} />
+}
+
+function PickerInner({ onClose, onPick, initial }: Omit<PickerProps, 'open'>) {
+  const { location: storeLocation, setLocation, setIsInServiceArea } = useLocationStore()
+  const location = onPick ? (initial ? { ...initial, address: '' } : storeLocation) : storeLocation
   const [view, setView] = useState<'sheet' | 'map'>('sheet')
 
   useEffect(() => {
@@ -1046,6 +1064,12 @@ function PickerInner({ onClose }: { onClose: () => void }) {
 
   const pick = (r: LocResult) => {
     if (r.lat == null || r.lng == null) return
+    if (onPick) {
+      onPick({ lat: r.lat, lng: r.lng, address: r.title, inside: r.inside })
+      saveHistory(r)
+      onClose()
+      return
+    }
     setLocation({ lat: r.lat, lng: r.lng, address: r.title })
     setIsInServiceArea(r.inside)
     saveHistory(r)

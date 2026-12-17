@@ -13,6 +13,7 @@ import { LocationCard } from '../layout/GoHeader'
 import { SUPPORT_TELEGRAM } from '../layout/GoFooter'
 import { useBanners, useOrders, usePartners } from '../lib/queries'
 import { useMarketEnabled, useUi, useUserLocation } from '../lib/session'
+import { useRidesConfig } from '../lib/taxi'
 import { useWeddingCars } from '../lib/wedding'
 import type { Partner } from '../lib/types'
 import { isOpenNow, zoneFor } from '../lib/utils'
@@ -271,6 +272,9 @@ export default function HomePage() {
   const marketOn = useMarketEnabled()
   // To'y mashinalari: bo'lim ochilmagan bo'lsa server bo'sh ro'yxat beradi — karta chiqmaydi
   const weddingCars = useWeddingCars().data?.cars || []
+  // Taksi: bo'lim ochilmaguncha faqat admin hisobida («Sinov» belgisi bilan)
+  const rides = useRidesConfig().data
+  const taxiOn = rides?.taxi_enabled === true
   const { neighborhoods } = useNeighborhoods()
   const partnersQ = usePartners()
   const bannersQ = useBanners()
@@ -346,8 +350,16 @@ export default function HomePage() {
           />
         </div>
         {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
-        {(marketOn || weddingCars.length > 0) && (
+        {(marketOn || weddingCars.length > 0 || taxiOn) && (
           <div className="mt-4 flex gap-4 lg:mt-5 lg:gap-6">
+            {taxiOn && (
+              <ServiceIcon
+                href="/taksi/"
+                title="Taksi"
+                image="/go/svc_taxi.webp"
+                badge={rides?.is_preview ? 'Sinov' : 'Yangi'}
+              />
+            )}
             {marketOn && (
               <ServiceIcon
                 href="/market/"
