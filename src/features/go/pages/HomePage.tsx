@@ -29,7 +29,7 @@ import {
   IconTaxi,
   IconTruck,
 } from '../ui/icons'
-import { Button, Img, Notice, Page, SectionTitle, SeeAll, Skeleton } from '../ui/primitives'
+import { Button, Notice, Page, SectionTitle, SeeAll, Skeleton } from '../ui/primitives'
 
 /** Ilovadagi xizmat kartasi: rasm, pastki chapda to'q matn, pastki o'ngda oq doirada rangli strelka */
 function ServiceCard({
@@ -37,25 +37,33 @@ function ServiceCard({
   title,
   subtitle,
   image,
+  wideImage,
   accent,
 }: {
   href: string
   title: string
   subtitle: string
   image: string
+  /** Berilsa: telefonda karta butun qatorni egallaydi va shu keng rasm ko'rsatiladi */
+  wideImage?: string
   accent: string
 }) {
   return (
     <Link
       href={href}
-      className="group relative block aspect-[902/772] overflow-hidden rounded-[22px] bg-[#FFF4CC] no-underline lg:aspect-auto lg:h-[250px]"
+      className={
+        'group relative block overflow-hidden rounded-[22px] bg-[#FFF4CC] no-underline lg:aspect-auto lg:h-[250px] ' +
+        (wideImage ? 'col-span-2 aspect-[1200/514] lg:col-span-1' : 'aspect-[902/772]')
+      }
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={image}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
-      />
+      <picture>
+        {wideImage && <source media="(max-width: 1023px)" srcSet={wideImage} />}
+        <img
+          src={image}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+        />
+      </picture>
       <div className="absolute inset-x-0 bottom-0 hidden h-[40%] bg-gradient-to-t from-white/90 via-white/45 to-transparent lg:block" />
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-1.5 pb-[9px] pl-[11px] pr-[9px] lg:pb-4 lg:pl-5 lg:pr-4">
         <div className="min-w-0 flex-1">
@@ -291,7 +299,9 @@ export default function HomePage() {
             </button>
           </Notice>
         )}
-        <div className="mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4">
+        <div
+          className={`mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4 ${weddingCars.length > 0 ? 'lg:grid-cols-3' : ''}`}
+        >
           <ServiceCard
             href="/restaurants/"
             title="Taomlar"
@@ -306,6 +316,17 @@ export default function HomePage() {
             image="/go/service_store.webp"
             accent="#EF4444"
           />
+          {/* To'y mashinalari: telefonda butun qator (keng rasm), kompyuterda uchinchi karta */}
+          {weddingCars.length > 0 && (
+            <ServiceCard
+              href="/toy-mashinalari/"
+              title="To'y mashinalari"
+              subtitle="ZAGS va kortej uchun chiroyli mashinalar"
+              image="/go/service_wedding.webp"
+              wideImage="/go/service_wedding_wide.webp"
+              accent="#D9468F"
+            />
+          )}
         </div>
         {marketOn && (
           <Link
@@ -331,32 +352,6 @@ export default function HomePage() {
             <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#4F46E5] transition-transform group-hover:translate-x-0.5">
               <IconChevronRight size={21} />
             </span>
-          </Link>
-        )}
-        {weddingCars.length > 0 && (
-          <Link
-            href="/toy-mashinalari/"
-            className="group mt-3 flex items-center gap-3 rounded-[20px] bg-gradient-to-r from-[#FFF7D6] to-[#FFEEF1] px-4 py-3.5 no-underline lg:mt-4 lg:px-5"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-2">
-                <span className="text-[1.0625rem] font-[900] tracking-[-0.4px] text-[#111] lg:text-[1.25rem]">
-                  To&apos;y mashinalari
-                </span>
-                <span className="rounded-[7px] bg-[#E5484D] px-1.5 py-[2px] text-[0.656rem] font-[800] text-white">
-                  Yangi
-                </span>
-              </span>
-              <span className="mt-1 block text-[0.781rem] font-[500] leading-snug text-[#3A3F47] lg:text-[0.875rem]">
-                To&apos;yingizga chiroyli mashina topamiz. Rasmini ko&apos;ring va egasiga
-                to&apos;g&apos;ridan-to&apos;g&apos;ri qo&apos;ng&apos;iroq qiling.
-              </span>
-            </span>
-            <Img
-              src={weddingCars[0].image}
-              alt=""
-              className="h-[68px] w-[92px] shrink-0 rounded-[14px]"
-            />
           </Link>
         )}
         {active.length > 0 && (
