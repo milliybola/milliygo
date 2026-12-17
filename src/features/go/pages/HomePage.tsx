@@ -19,6 +19,7 @@ import { isOpenNow, zoneFor } from '../lib/utils'
 import {
   IconArrowRight,
   IconBag,
+  IconCar,
   IconBellRing,
   IconChat,
   IconChevronRight,
@@ -37,33 +38,25 @@ function ServiceCard({
   title,
   subtitle,
   image,
-  wideImage,
   accent,
 }: {
   href: string
   title: string
   subtitle: string
   image: string
-  /** Berilsa: telefonda karta butun qatorni egallaydi va shu keng rasm ko'rsatiladi */
-  wideImage?: string
   accent: string
 }) {
   return (
     <Link
       href={href}
-      className={
-        'group relative block overflow-hidden rounded-[22px] bg-[#FFF4CC] no-underline lg:aspect-auto lg:h-[250px] ' +
-        (wideImage ? 'col-span-2 aspect-[1200/514] lg:col-span-1' : 'aspect-[902/772]')
-      }
+      className="group relative block aspect-[902/772] overflow-hidden rounded-[22px] bg-[#FFF4CC] no-underline lg:aspect-auto lg:h-[250px]"
     >
-      <picture>
-        {wideImage && <source media="(max-width: 1023px)" srcSet={wideImage} />}
-        <img
-          src={image}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
-        />
-      </picture>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={image}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+      />
       <div className="absolute inset-x-0 bottom-0 hidden h-[40%] bg-gradient-to-t from-white/90 via-white/45 to-transparent lg:block" />
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-1.5 pb-[9px] pl-[11px] pr-[9px] lg:pb-4 lg:pl-5 lg:pr-4">
         <div className="min-w-0 flex-1">
@@ -299,9 +292,7 @@ export default function HomePage() {
             </button>
           </Notice>
         )}
-        <div
-          className={`mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4 ${weddingCars.length > 0 ? 'lg:grid-cols-3' : ''}`}
-        >
+        <div className="mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4">
           <ServiceCard
             href="/restaurants/"
             title="Taomlar"
@@ -316,17 +307,6 @@ export default function HomePage() {
             image="/go/service_store.webp"
             accent="#EF4444"
           />
-          {/* To'y mashinalari: telefonda butun qator (keng rasm), kompyuterda uchinchi karta */}
-          {weddingCars.length > 0 && (
-            <ServiceCard
-              href="/toy-mashinalari/"
-              title="To'y mashinalari"
-              subtitle="ZAGS va kortej uchun chiroyli mashinalar"
-              image="/go/service_wedding.webp"
-              wideImage="/go/service_wedding_wide.webp"
-              accent="#D9468F"
-            />
-          )}
         </div>
         {marketOn && (
           <Link
@@ -350,6 +330,28 @@ export default function HomePage() {
               </span>
             </span>
             <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#4F46E5] transition-transform group-hover:translate-x-0.5">
+              <IconChevronRight size={21} />
+            </span>
+          </Link>
+        )}
+        {/* To'y mashinalari — asosiy xizmat emas: MilliyMarket kabi ixcham qator */}
+        {weddingCars.length > 0 && (
+          <Link
+            href="/toy-mashinalari/"
+            className="group mt-3 flex items-center gap-3 rounded-[20px] bg-gradient-to-r from-[#FDF2F8] to-[#F5F3FF] px-4 py-3.5 no-underline lg:mt-4 lg:px-5"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white text-[#D9468F] shadow-[0_2px_8px_rgba(217,70,143,0.14)]">
+              <IconCar size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[1.0625rem] font-[900] tracking-[-0.4px] text-[#111] lg:text-[1.25rem]">
+                To&apos;y mashinalari
+              </span>
+              <span className="mt-0.5 block truncate text-[0.781rem] font-[500] text-[#4B5563] lg:text-[0.875rem]">
+                ZAGS va kortej uchun mashinalar
+              </span>
+            </span>
+            <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#D9468F] transition-transform group-hover:translate-x-0.5">
               <IconChevronRight size={21} />
             </span>
           </Link>
