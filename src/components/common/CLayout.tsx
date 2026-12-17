@@ -72,6 +72,15 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
 
   if (NO_LAYOUT.some((p) => pathname.includes(p))) return <>{children}</>
 
+  // Taksi: xarita butun ekranda — telefonda sayt sarlavhasi/pastki menyusi yo'q, kompyuterda faqat sarlavha
+  if (pathname === '/taksi' || pathname.startsWith('/taksi/'))
+    return (
+      <div className="flex h-[100dvh] flex-col overflow-hidden bg-white">
+        <GoHeader hideOnMobile />
+        <main className="relative min-h-0 flex-1">{children}</main>
+      </div>
+    )
+
   const hideBottom = hidesBottomNav(pathname, !!query.id)
   // Restoran sahifasida telefon/planshetda superapp'dagidek o'z yuqori paneli bor (umumiy sarlavha yashiriladi)
   const isDetail =
