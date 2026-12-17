@@ -16,7 +16,7 @@ import { useMarketEnabled, useUi, useUserLocation } from '../lib/session'
 import { useRidesConfig } from '../lib/taxi'
 import { useWeddingCars } from '../lib/wedding'
 import type { Partner } from '../lib/types'
-import { isOpenNow, zoneFor } from '../lib/utils'
+import { cx, isOpenNow, zoneFor } from '../lib/utils'
 import {
   IconArrowRight,
   IconBellRing,
@@ -300,7 +300,7 @@ export default function HomePage() {
         {/* Telefon: ilovadagi kabi manzil kartasi va qidiruv (kompyuterda sarlavhada) */}
         <div className="lg:hidden">
           <LocationCard eta={etaLabel(all, lat, lng)} />
-          <div className="mt-3 flex items-center gap-2.5">
+          <div className={cx('mt-3 flex items-center gap-2.5', outsideArea && 'hidden')}>
             <Link
               href="/search/"
               className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-[22px] border border-solid border-go-line bg-[#F8F9FB] px-3.5 no-underline"
@@ -322,8 +322,8 @@ export default function HomePage() {
 
         {outsideArea && (
           <Notice tone="danger" icon={<IconPin size={18} />} className="mt-3">
-            <b>Xizmat doirasidan tashqari.</b> Hozircha tanlangan hududda xizmat
-            ko&apos;rsatilmaydi.{' '}
+            <b>Bu hududda taomlar va do&apos;konlar hozircha ishlamaydi.</b> Quyidagi xizmatlardan
+            foydalanishingiz mumkin.{' '}
             <button
               type="button"
               onClick={() => setLocationOpen(true)}
@@ -333,26 +333,29 @@ export default function HomePage() {
             </button>
           </Notice>
         )}
-        <div className="mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4">
-          <ServiceCard
-            href="/restaurants/"
-            title="Taomlar"
-            subtitle="Restoranlardan tez yetkazib berish"
-            image="/go/service_food.webp"
-            accent="#F59E0B"
-          />
-          <ServiceCard
-            href="/store/"
-            title="Do'konlar"
-            subtitle="Oziq-ovqat va boshqa mahsulotlar"
-            image="/go/service_store.webp"
-            accent="#EF4444"
-          />
-        </div>
+        {/* Hududdan tashqarida faqat u yerda ham ishlaydigan xizmatlar: MilliyMarket va To'y mashinalari */}
+        {!outsideArea && (
+          <div className="mt-3.5 grid grid-cols-2 gap-3 lg:mt-0 lg:gap-4">
+            <ServiceCard
+              href="/restaurants/"
+              title="Taomlar"
+              subtitle="Restoranlardan tez yetkazib berish"
+              image="/go/service_food.webp"
+              accent="#F59E0B"
+            />
+            <ServiceCard
+              href="/store/"
+              title="Do'konlar"
+              subtitle="Oziq-ovqat va boshqa mahsulotlar"
+              image="/go/service_store.webp"
+              accent="#EF4444"
+            />
+          </div>
+        )}
         {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
-        {(marketOn || weddingCars.length > 0 || taxiOn) && (
+        {(marketOn || weddingCars.length > 0 || (taxiOn && !outsideArea)) && (
           <div className="mt-4 flex gap-4 lg:mt-5 lg:gap-6">
-            {taxiOn && (
+            {taxiOn && !outsideArea && (
               <ServiceIcon
                 href="/taksi/"
                 title="Taksi"
@@ -385,7 +388,9 @@ export default function HomePage() {
         )}
       </Page>
 
-      {bannersQ.isLoading ? (
+      {outsideArea ? (
+        <div className="h-[18px]" />
+      ) : bannersQ.isLoading ? (
         <Page className="my-[18px]">
           <Skeleton className="h-[150px]" />
         </Page>
@@ -397,7 +402,7 @@ export default function HomePage() {
         <div className="h-[18px]" />
       )}
 
-      {partnersQ.isLoading ? (
+      {outsideArea ? null : partnersQ.isLoading ? (
         <Page className="mt-2">
           <Skeleton className="mb-3 h-6 w-64" />
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
