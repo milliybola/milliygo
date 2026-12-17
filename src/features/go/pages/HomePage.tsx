@@ -18,8 +18,6 @@ import type { Partner } from '../lib/types'
 import { isOpenNow, zoneFor } from '../lib/utils'
 import {
   IconArrowRight,
-  IconBag,
-  IconCar,
   IconBellRing,
   IconChat,
   IconChevronRight,
@@ -74,6 +72,45 @@ function ServiceCard({
           <IconChevronRight size={21} />
         </span>
       </div>
+    </Link>
+  )
+}
+
+/** Qo'shimcha xizmat: kichik 3D ikonka va tagida nomi (Taomlar/Do'konlar rasmlari uslubida) */
+function ServiceIcon({
+  href,
+  title,
+  image,
+  badge,
+}: {
+  href: string
+  title: string
+  image: string
+  badge?: string
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex w-[76px] flex-col items-center no-underline lg:w-[92px]"
+    >
+      <span className="relative block">
+        <span className="block h-[68px] w-[68px] overflow-hidden rounded-[20px] shadow-[0_2px_10px_rgba(0,0,0,0.06)] lg:h-[84px] lg:w-[84px] lg:rounded-[24px]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={image}
+            alt=""
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.06]"
+          />
+        </span>
+        {badge && (
+          <span className="absolute -right-2 -top-1.5 rounded-[7px] border-[1.5px] border-solid border-white bg-go-green px-1.5 py-[1px] text-[0.594rem] font-[800] text-white">
+            {badge}
+          </span>
+        )}
+      </span>
+      <span className="mt-1.5 line-clamp-2 text-center text-[0.75rem] font-[700] leading-[1.15] text-[#111] lg:text-[0.875rem]">
+        {title}
+      </span>
     </Link>
   )
 }
@@ -308,53 +345,25 @@ export default function HomePage() {
             accent="#EF4444"
           />
         </div>
-        {marketOn && (
-          <Link
-            href="/market/"
-            className="group mt-3 flex items-center gap-3 rounded-[20px] bg-gradient-to-r from-[#EEF2FF] to-[#F5F3FF] px-4 py-3.5 no-underline lg:mt-4 lg:px-5"
-          >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white text-[#4F46E5] shadow-[0_2px_8px_rgba(79,70,229,0.12)]">
-              <IconBag size={22} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-2">
-                <span className="text-[1.0625rem] font-[900] tracking-[-0.4px] text-[#111] lg:text-[1.25rem]">
-                  MilliyMarket
-                </span>
-                <span className="rounded-[7px] bg-[#4F46E5] px-1.5 py-[2px] text-[0.656rem] font-[800] text-white">
-                  Yangi
-                </span>
-              </span>
-              <span className="mt-0.5 block truncate text-[0.781rem] font-[500] text-[#4B5563] lg:text-[0.875rem]">
-                Telefon, aksessuar, kiyim va boshqa tovarlar
-              </span>
-            </span>
-            <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#4F46E5] transition-transform group-hover:translate-x-0.5">
-              <IconChevronRight size={21} />
-            </span>
-          </Link>
-        )}
-        {/* To'y mashinalari — asosiy xizmat emas: MilliyMarket kabi ixcham qator */}
-        {weddingCars.length > 0 && (
-          <Link
-            href="/toy-mashinalari/"
-            className="group mt-3 flex items-center gap-3 rounded-[20px] bg-gradient-to-r from-[#FDF2F8] to-[#F5F3FF] px-4 py-3.5 no-underline lg:mt-4 lg:px-5"
-          >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white text-[#D9468F] shadow-[0_2px_8px_rgba(217,70,143,0.14)]">
-              <IconCar size={22} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[1.0625rem] font-[900] tracking-[-0.4px] text-[#111] lg:text-[1.25rem]">
-                To&apos;y mashinalari
-              </span>
-              <span className="mt-0.5 block truncate text-[0.781rem] font-[500] text-[#4B5563] lg:text-[0.875rem]">
-                ZAGS va kortej uchun mashinalar
-              </span>
-            </span>
-            <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#D9468F] transition-transform group-hover:translate-x-0.5">
-              <IconChevronRight size={21} />
-            </span>
-          </Link>
+        {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
+        {(marketOn || weddingCars.length > 0) && (
+          <div className="mt-4 flex gap-4 lg:mt-5 lg:gap-6">
+            {marketOn && (
+              <ServiceIcon
+                href="/market/"
+                title="MilliyMarket"
+                image="/go/svc_market.webp"
+                badge="Yangi"
+              />
+            )}
+            {weddingCars.length > 0 && (
+              <ServiceIcon
+                href="/toy-mashinalari/"
+                title="To'y mashinalari"
+                image="/go/svc_wedding.webp"
+              />
+            )}
+          </div>
         )}
         {active.length > 0 && (
           <div className="mt-3">
