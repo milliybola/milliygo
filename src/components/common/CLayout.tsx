@@ -75,9 +75,9 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
   // Taksi: o'z sarlavhasi va pastki «chaqirish» paneli bor — telefonda sayt sarlavhasi/menyusi yo'q
   if (pathname === '/taksi' || pathname.startsWith('/taksi/'))
     return (
-      <div className="flex min-h-screen flex-col bg-white">
+      <div className="flex h-[100dvh] flex-col overflow-hidden bg-white">
         <GoHeader hideOnMobile />
-        <main className="flex-grow">{children}</main>
+        <main className="relative min-h-0 flex-1">{children}</main>
       </div>
     )
 

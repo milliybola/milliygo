@@ -1,7 +1,6 @@
-import { Map, Placemark, Polyline, useYMaps } from '@pbe/react-yandex-maps'
+import { Circle, Map, Placemark, Polyline, useYMaps } from '@pbe/react-yandex-maps'
 import { message } from 'antd'
-import Link from 'next/link'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import LocationPicker, { type PickedPlace } from '../components/LocationPicker'
 import { reverseGeocode } from '../lib/geocode'
@@ -24,14 +23,15 @@ import {
   type TaxiTariff,
 } from '../lib/taxi'
 import { cx } from '../lib/utils'
-import { IconBack, IconChevronRight, IconClose, IconSearch } from '../ui/icons'
+import { IconBack, IconSearch } from '../ui/icons'
 import { Button, Skeleton } from '../ui/primitives'
 
 /*
- * /taksi/ — tasdiqlangan maket (docs/taksi-taomlar-uslubi-maket.html), Taomlar bo'limi uslubida:
- * sarlavha + «Qayerdan», sariq «Qayerga boramiz?» kartasi, tariflar (3D rasmlar), oxirgi joylar;
- * manzil tanlangach — xarita kartasi, tarif narxlari, «Ayol haydovchi» tanlovi, pastda «… chaqirish»;
- * safar — ovqat buyurtmasi kuzatuvidek qadamlar.
+ * /taksi/ — Yandex Go uslubi (docs/taksi-sayt-v2-maket.html, egasi tasdiqlagan 2026-12-20).
+ * Shahar ichi taksi — alohida xizmat (shaharlararo va pochta o'z sahifalarida).
+ * xarita butun ekranda, pastda bitta panel (kompyuterda chapda suzuvchi panel).
+ * 1) olib ketish joyi xaritani surib tanlanadi, «Qayerga borasiz?» + oxirgi joylar
+ * 2) narx kartasi + «Taksi chaqirish · narx»  3) qidiruv  4) haydovchi yo'lda  5) yakun
  */
 
 type LatLng = [number, number]
@@ -51,6 +51,7 @@ const TARIFF_PREVIEW = [
   { code: 'comfort', name: 'Komfort', note: 'Konditsioner' },
   { code: 'oilaviy', name: 'Oilaviy', note: "6–7 o'rin" },
 ]
+const DESKTOP_PANEL = 432 // panel kengligi + chekka (kompyuterda xarita shu qismini ko'rsatmaydi)
 
 const pt = (p: RidePlace | Place | null | undefined): LatLng | null =>
   p && p.lat != null && p.lng != null ? [p.lat, p.lng] : null
@@ -65,14 +66,6 @@ function distKm(a: LatLng, b: LatLng) {
 }
 
 const fmtKm = (v: number) => `${v.toFixed(1).replace('.', ',')} km`
-const hhmm = (iso?: string | null) =>
-  iso
-    ? new Date(iso).toLocaleTimeString('uz-UZ', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      })
-    : ''
 
 /** «Oʻzbekiston, Jizzax viloyati, G'allaorol, Mustaqillik ko'chasi, 14» → «Mustaqillik ko'chasi, 14» */
 function shortAddress(a: string) {
@@ -128,12 +121,13 @@ function saveRecent(p: Place) {
   )
 }
 
-/* ───────────────────────── Xarita kartasi ───────────────────────── */
+/* ───────────────────────── Xarita ───────────────────────── */
 
+// Yo'l bo'yicha marshrut: Yandex route kalitda yopiq, shuning uchun OSRM (OpenStreetMap yo'llari).
+// Keyin o'z OSRM serverimizga o'tkaziladi. Topilmasa — to'g'ri chiziq qoladi.
 const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving'
 const roadCache = new globalThis.Map<string, LatLng[]>()
 
-/** Ikki nuqta orasidagi yo'l bo'yicha chiziq ([lat, lng] ro'yxati) yoki null */
 async function roadRoute(a: LatLng, b: LatLng, signal: AbortSignal): Promise<LatLng[] | null> {
   const k = `${a[0].toFixed(4)},${a[1].toFixed(4)};${b[0].toFixed(4)},${b[1].toFixed(4)}`
   const hit = roadCache.get(k)
@@ -151,6 +145,24 @@ async function roadRoute(a: LatLng, b: LatLng, signal: AbortSignal): Promise<Lat
   return coords
 }
 
+/** Chiziq nuqtalari: yo'l bo'yicha (kelguncha — to'g'ri chiziq); ~100 m aniqlikda qayta so'raladi */
+function useRoadLine(a?: LatLng | null, b?: LatLng | null): LatLng[] | null {
+  const key = a && b ? [a, b].map((p) => p.map((v) => v.toFixed(3)).join(',')).join(';') : ''
+  const [road, setRoad] = useState<{ key: string; coords: LatLng[] } | null>(null)
+  useEffect(() => {
+    if (!a || !b || !key) return
+    const ctl = new AbortController()
+    roadRoute(a, b, ctl.signal)
+      .then((coords) => {
+        if (coords) setRoad({ key, coords })
+      })
+      .catch(() => {})
+    return () => ctl.abort()
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!a || !b) return null
+  return road && road.key === key ? [a, ...road.coords, b] : [a, b]
+}
+
 const MAP_OPTIONS = {
   suppressMapOpenBlock: true,
   maxZoom: 18,
@@ -158,209 +170,250 @@ const MAP_OPTIONS = {
   yandexMapDisablePoiInteractivity: true,
 } as any
 
-function MapCard({
+function TaxiMap({
+  insetLeft,
+  pick,
   from,
   to,
   car,
-  dashed,
-  height = 'h-[240px] lg:h-[300px]',
+  line,
+  pulse,
 }: {
+  insetLeft: number
+  /** Olib ketish joyini tanlash: markazdagi belgi, xarita surilganda joy yangilanadi */
+  pick?: { center: LatLng; onMove: () => void; onIdle: (c: LatLng) => void }
   from?: LatLng | null
   to?: LatLng | null
   car?: LatLng | null
-  dashed?: boolean
-  height?: string
+  line?: { a: LatLng; b: LatLng; dashed?: boolean } | null
+  pulse?: LatLng | null
 }) {
   const [map, setMap] = useState<any>(null)
-  // Chiziq: haydovchi kelayotgan bo'lsa — mashinadan olib ketish joyiga, aks holda — yo'nalish
-  const line: [LatLng, LatLng] | null =
-    car && from ? [car, from] : car && to ? [car, to] : from && to ? [from, to] : null
-  // Yo'l bo'yicha marshrut (OSRM, OpenStreetMap yo'llari); mashina har 3 soniyada siljiydi —
-  // ~100 m aniqlikda qayta so'raladi. Topilmasa — to'g'ri chiziq qoladi.
-  const lineKey = line ? line.map((p) => p.map((v) => v.toFixed(3)).join(',')).join(';') : ''
-  const [road, setRoad] = useState<{ key: string; coords: LatLng[] } | null>(null)
+  const roadLine = useRoadLine(line?.a, line?.b)
+  const pickRef = useRef(pick)
   useEffect(() => {
-    if (!line || !lineKey) return
-    const ctl = new AbortController()
-    roadRoute(line[0], line[1], ctl.signal)
-      .then((coords) => {
-        if (coords) setRoad({ key: lineKey, coords })
-      })
-      .catch(() => {})
-    return () => ctl.abort()
-  }, [lineKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const routeLine: LatLng[] | null =
-    road && road.key === lineKey ? [line![0], ...road.coords, line![1]] : line
+    pickRef.current = pick
+  })
 
-  const pts = [from, to, car].filter(Boolean) as LatLng[]
-  const fitPts = routeLine && routeLine.length > 2 ? [...pts, ...routeLine] : pts
-  const key = JSON.stringify(pts) + (routeLine?.length ?? 0)
+  // Tanlash rejimi: xarita surilishi
+  const picking = !!pick
   useEffect(() => {
-    if (!map || !pts.length) return
+    if (!map || !picking) return
+    const begin = () => pickRef.current?.onMove()
+    const end = () => pickRef.current?.onIdle(map.getCenter() as LatLng)
+    map.events.add('actionbegin', begin)
+    map.events.add('actionend', end)
+    return () => {
+      map.events.remove('actionbegin', begin)
+      map.events.remove('actionend', end)
+    }
+  }, [map, picking])
+
+  // Tashqaridan o'zgargan markaz (GPS, ro'yxatdan tanlash)
+  const pc = pick?.center
+  useEffect(() => {
+    if (!map || !pc) return
+    const cur = map.getCenter() as LatLng
+    if (distKm(cur, pc) > 0.005) map.setCenter(pc, Math.max(map.getZoom(), 16), { duration: 250 })
+  }, [map, pc?.[0], pc?.[1]]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Nuqtalar sig'ishi (tanlash rejimidan tashqari)
+  const pts = [from, to, car].filter(Boolean) as LatLng[]
+  const fit = roadLine && roadLine.length > 2 ? [...pts, ...roadLine] : pts
+  const key = JSON.stringify(pts) + (roadLine?.length ?? 0)
+  useEffect(() => {
+    if (!map || picking || !pts.length) return
     if (pts.length === 1) {
       map.setCenter(pts[0], 16, { duration: 250 })
       return
     }
-    const lats = fitPts.map((p) => p[0])
-    const lngs = fitPts.map((p) => p[1])
+    const lats = fit.map((p) => p[0])
+    const lngs = fit.map((p) => p[1])
     map.setBounds(
       [
         [Math.min(...lats), Math.min(...lngs)],
         [Math.max(...lats), Math.max(...lngs)],
       ],
-      { checkZoomRange: true, zoomMargin: [44, 44, 44, 44], duration: 250 }
+      { checkZoomRange: true, zoomMargin: [80, 48, 48, 48 + insetLeft], duration: 250 }
     )
-  }, [map, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [map, picking, key, insetLeft]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={cx('relative overflow-hidden rounded-[22px] bg-[#EEF0EA]', height)}>
-      <Map
-        defaultState={{ center: pts[0] || HOME, zoom: 15 }}
-        width="100%"
-        height="100%"
-        options={MAP_OPTIONS}
-        instanceRef={(m: any) => {
-          if (m && m !== map) setMap(m)
-        }}
-      >
-        {routeLine && (
-          <Polyline
-            geometry={routeLine}
-            options={{
-              strokeColor: '#111111',
-              strokeWidth: 4,
-              strokeOpacity: 0.75,
-              strokeStyle: dashed ? 'shortdash' : 'solid',
-            }}
-          />
-        )}
-        {from && <Placemark geometry={from} options={{ preset: 'islands#greenCircleDotIcon' }} />}
-        {to && <Placemark geometry={to} options={{ preset: 'islands#redCircleDotIcon' }} />}
-        {car && <Placemark geometry={car} options={{ preset: 'islands#yellowAutoCircleIcon' }} />}
-      </Map>
+    <Map
+      defaultState={{ center: pick?.center || pts[0] || HOME, zoom: 16 }}
+      width="100%"
+      height="100%"
+      options={MAP_OPTIONS}
+      instanceRef={(m: any) => {
+        if (m && m !== map) setMap(m)
+      }}
+    >
+      {pulse && (
+        <Circle
+          geometry={[pulse, 260]}
+          options={{
+            fillColor: '#F5B40033',
+            strokeColor: '#F5B400',
+            strokeOpacity: 0.7,
+            strokeWidth: 2,
+          }}
+        />
+      )}
+      {line && roadLine && (
+        <Polyline
+          geometry={roadLine}
+          options={{
+            strokeColor: '#111111',
+            strokeWidth: 4,
+            strokeOpacity: 0.75,
+            strokeStyle: line.dashed ? 'shortdash' : 'solid',
+          }}
+        />
+      )}
+      {from && <Placemark geometry={from} options={{ preset: 'islands#greenCircleDotIcon' }} />}
+      {to && <Placemark geometry={to} options={{ preset: 'islands#redCircleDotIcon' }} />}
+      {car && <Placemark geometry={car} options={{ preset: 'islands#yellowAutoCircleIcon' }} />}
+    </Map>
+  )
+}
+
+/** Markazdagi «Shu yerdan olib ketamiz» belgisi — uchi aynan xarita markazida */
+function CenterPin({ moving }: { moving: boolean }) {
+  return (
+    <div
+      className="pointer-events-none absolute left-1/2 top-1/2 z-[2] flex flex-col items-center transition-transform duration-150"
+      style={{ transform: `translate(-50%, calc(-100% + 7px)) translateY(${moving ? -8 : 0}px)` }}
+    >
+      <span className="whitespace-nowrap rounded-[10px] bg-go-ink px-2.5 py-1.5 text-[0.8125rem] font-[700] text-white shadow-[0_2px_8px_rgba(0,0,0,0.2)]">
+        {moving ? 'Joy tanlanmoqda…' : 'Shu yerdan olib ketamiz'}
+      </span>
+      <span className="h-[22px] w-[3px] bg-go-ink" />
+      <span className="-mt-0.5 h-[14px] w-[14px] rounded-full border-[3px] border-solid border-white bg-go-bright shadow-[0_0_0_1px_rgba(0,0,0,0.2)]" />
     </div>
   )
 }
 
-/* ───────────────────────── Sarlavha (Taomlar `FoodHeader` uslubida) ───────────────────────── */
+/* ───────────────────────── Ekran: xarita + panel ───────────────────────── */
+
+function useDesktop() {
+  const [d, setD] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const f = () => setD(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
+  return d
+}
+
+function leavePage() {
+  if (window.history.length > 1) window.history.back()
+  else window.location.href = '/'
+}
+
+function RoundBtn({
+  label,
+  onClick,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-white text-go-ink shadow-[0_2px_10px_rgba(0,0,0,0.15)]"
+    >
+      {children}
+    </button>
+  )
+}
 
 function PreviewBadge() {
   const preview = useRidesConfig().data?.is_preview
   if (!preview) return null
   return (
-    <span className="ml-2 rounded-md bg-go-goldsoft px-1.5 py-0.5 align-middle text-[0.6875rem] font-[800] tracking-normal text-go-goldtext">
+    <span className="ml-1.5 rounded-md bg-go-goldsoft px-1.5 py-0.5 align-middle text-[0.6875rem] font-[800] text-go-goldtext">
       Sinov
     </span>
   )
 }
 
-function TaxiHeader({
-  title,
-  sub,
-  onSub,
-  onBack,
+function Screen({
+  map,
+  overlay,
+  onBack = leavePage,
+  right,
+  children,
 }: {
-  title: string
-  sub?: ReactNode
-  onSub?: () => void
+  map: (insetLeft: number) => ReactNode
+  overlay?: ReactNode
   onBack?: () => void
+  right?: ReactNode
+  children: ReactNode
 }) {
-  const subNode = sub && (
-    <span className="mt-0.5 flex items-center gap-1.5">
-      <span className="truncate text-[0.875rem] font-[500] text-go-muted">{sub}</span>
-      {onSub && (
-        <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full bg-[#1F2937] text-white">
-          <IconChevronRight size={13} />
-        </span>
-      )}
-    </span>
-  )
+  const desktop = useDesktop()
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const [sheetH, setSheetH] = useState(320)
+  useEffect(() => {
+    const el = sheetRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setSheetH(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   return (
-    <div className="sticky top-0 z-[60] bg-white/[0.97] backdrop-blur lg:static lg:bg-transparent">
-      <div className="mx-auto flex h-16 w-full max-w-[640px] items-center gap-3 px-4 lg:h-auto lg:px-0 lg:pb-2 lg:pt-6">
-        {onBack ? (
-          <button
-            type="button"
-            aria-label="Orqaga"
-            onClick={onBack}
-            className="flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-go-chip text-go-ink"
-          >
-            <IconBack size={22} />
-          </button>
-        ) : (
-          <Link
-            href="/"
-            aria-label="MilliyGo — bosh sahifa"
-            className="shrink-0 rounded-full shadow-[0_3px_10px_rgba(21,128,61,0.18)] lg:hidden"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/go/logo.png"
-              alt=""
-              className="block h-[50px] w-[50px] rounded-full object-cover"
-            />
-          </Link>
-        )}
-        {onSub ? (
-          <button
-            type="button"
-            onClick={onSub}
-            className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left"
-          >
-            <span className="block text-[1.625rem] font-[800] leading-[1.1] tracking-[-0.5px] text-go-ink lg:text-[2rem]">
-              {title}
-              <PreviewBadge />
-            </span>
-            {subNode}
-          </button>
-        ) : (
-          <div className="min-w-0 flex-1">
-            <span className="block text-[1.625rem] font-[800] leading-[1.1] tracking-[-0.5px] text-go-ink lg:text-[2rem]">
-              {title}
-              <PreviewBadge />
-            </span>
-            {subNode}
-          </div>
-        )}
-        <Link
-          href="/"
-          aria-label="Yopish"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EDEEF0] text-[#4B5563] no-underline"
-        >
-          <IconClose size={22} />
-        </Link>
+    <div className="absolute inset-0 overflow-hidden bg-[#F2F1EC]">
+      <div className="absolute inset-x-0 top-0" style={{ bottom: desktop ? 0 : sheetH - 1 }}>
+        {map(desktop ? DESKTOP_PANEL : 0)}
+        {overlay}
+      </div>
+
+      {/* Telefon: suzuvchi tepa tugmalar */}
+      <div
+        className="absolute inset-x-3 z-[5] flex items-center gap-2 lg:hidden"
+        style={{ top: 'max(12px, env(safe-area-inset-top))' }}
+      >
+        <RoundBtn label="Orqaga" onClick={onBack}>
+          <IconBack size={22} />
+        </RoundBtn>
+        <span className="rounded-full bg-white px-4 py-2.5 text-[0.9375rem] font-[800] text-go-ink shadow-[0_2px_10px_rgba(0,0,0,0.15)]">
+          Taksi
+          <PreviewBadge />
+        </span>
+        {right && <span className="ml-auto">{right}</span>}
+      </div>
+
+      {/* Panel: telefonda pastda, kompyuterda chapda */}
+      <div
+        ref={sheetRef}
+        className="absolute inset-x-0 bottom-0 z-[6] max-h-[80%] overflow-y-auto rounded-t-[24px] bg-white px-4 pt-2 shadow-[0_-6px_24px_rgba(0,0,0,0.12)] lg:bottom-auto lg:left-4 lg:right-auto lg:top-4 lg:max-h-[calc(100%-32px)] lg:w-[400px] lg:rounded-[20px] lg:px-5 lg:pt-5 lg:shadow-[0_6px_28px_rgba(0,0,0,0.14)]"
+        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      >
+        <div className="mx-auto mb-3 h-1 w-[38px] rounded bg-[#D9DCE1] lg:hidden" />
+        <div className="mb-4 hidden items-center gap-3 lg:flex">
+          <RoundBtn label="Orqaga" onClick={onBack}>
+            <IconBack size={20} />
+          </RoundBtn>
+          <h1 className="m-0 text-[1.5rem] font-[900] tracking-[-0.5px] text-go-ink">
+            Taksi
+            <PreviewBadge />
+          </h1>
+          {right && <span className="ml-auto">{right}</span>}
+        </div>
+        {children}
       </div>
     </div>
   )
 }
 
 /* ───────────────────────── Kichik bo'laklar ───────────────────────── */
-
-const Body = ({ children, pad = true }: { children: ReactNode; pad?: boolean }) => (
-  <div className={cx('mx-auto w-full max-w-[640px] px-4 lg:px-0', pad && 'pb-36 lg:pb-12')}>
-    {children}
-  </div>
-)
-
-function Section({
-  title,
-  right,
-  children,
-}: {
-  title: string
-  right?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="mt-6">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="m-0 text-[1.1875rem] font-[900] tracking-[-0.3px] text-go-ink">{title}</h2>
-        {right}
-      </div>
-      {children}
-    </section>
-  )
-}
 
 const Dot = ({ c }: { c: 'g' | 'r' }) => (
   <span
@@ -370,14 +423,16 @@ const Dot = ({ c }: { c: 'g' | 'r' }) => (
 
 function RouteRow({
   c,
+  label,
   value,
-  end,
   onClick,
+  end,
 }: {
   c: 'g' | 'r'
+  label?: string
   value: string
-  end?: ReactNode
   onClick?: () => void
+  end?: ReactNode
 }) {
   const Tag = onClick ? 'button' : 'div'
   return (
@@ -385,54 +440,74 @@ function RouteRow({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cx(
-        'flex w-full items-center gap-3 border-0 bg-transparent px-0 py-3 text-left',
+        'flex w-full items-center gap-3 border-0 bg-transparent px-0 py-2.5 text-left',
         onClick && 'cursor-pointer'
       )}
     >
       <Dot c={c} />
-      <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-[700] text-go-ink">
-        {value}
+      <span className="min-w-0 flex-1">
+        {label && <span className="block text-[0.6875rem] font-[600] text-go-hint">{label}</span>}
+        <span className="block truncate text-[0.9375rem] font-[600] text-go-ink">{value}</span>
       </span>
-      {end && <span className="shrink-0 text-[0.8125rem] text-go-muted">{end}</span>}
-      {onClick && <IconChevronRight size={18} className="shrink-0 text-go-hint" />}
+      {end}
+      {onClick && <span className="text-[1.125rem] text-go-hint">›</span>}
     </Tag>
   )
 }
 
-function RouteCard(props: {
+function RouteBox({
+  from,
+  to,
+  onFrom,
+  onTo,
+  right,
+}: {
   from: string
   to: string
-  toEnd?: ReactNode
   onFrom?: () => void
   onTo?: () => void
+  right?: ReactNode
 }) {
   return (
-    <div className="mt-3 rounded-[20px] border border-solid border-go-line2 bg-white px-4">
-      <RouteRow c="g" value={props.from} onClick={props.onFrom} />
+    <div className="rounded-[14px] border border-solid border-go-line2 px-3">
+      <RouteRow c="g" label={onFrom ? 'Qayerdan' : undefined} value={from} onClick={onFrom} />
       <div className="ml-[22px] h-px bg-go-line2" />
-      <RouteRow c="r" value={props.to} end={props.toEnd} onClick={props.onTo} />
+      <RouteRow
+        c="r"
+        label={onTo ? 'Qayerga' : undefined}
+        value={to}
+        onClick={onTo}
+        end={right && <b className="text-[0.9375rem] text-go-ink">{right}</b>}
+      />
     </div>
   )
 }
 
-/** Tarif kartasi: 3D rasm, nomi, izoh, narx; tanlangani sariq ramkada */
+function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <>
+      <h2 className="m-0 text-[1.375rem] font-[900] tracking-[-0.3px] text-go-ink">{children}</h2>
+      {sub && <p className="m-0 mt-1 text-[0.875rem] text-go-muted">{sub}</p>}
+    </>
+  )
+}
+
+/** Tarif kartasi (Yandex Go'dagidek gorizontal qator): 3D rasm, nomi, narx yoki izoh */
 function TariffCard({
   code,
   name,
-  note,
   price,
-  tag,
+  note,
   active,
-  disabled,
+  dim,
   onClick,
 }: {
   code: string
   name: string
-  note: string
   price?: string
-  tag?: string | null
+  note: string
   active: boolean
-  disabled?: boolean
+  dim?: boolean
   onClick: () => void
 }) {
   return (
@@ -440,30 +515,29 @@ function TariffCard({
       type="button"
       onClick={onClick}
       className={cx(
-        'relative flex w-[132px] shrink-0 cursor-pointer flex-col items-start rounded-[18px] border-2 border-solid px-2.5 pb-3 pt-2 text-left transition-colors',
-        active
-          ? 'border-go-gold bg-[#FFFBEB]'
-          : 'border-transparent bg-[#F6F7F8] hover:bg-[#F0F1F3]',
-        disabled && !active && 'opacity-60'
+        'flex w-[104px] shrink-0 cursor-pointer flex-col items-start rounded-[16px] border-2 border-solid px-2 pb-2 pt-1.5 text-left transition-colors',
+        active ? 'border-go-ink bg-white' : 'border-transparent bg-[#F6F7F8] hover:bg-[#F0F1F3]',
+        dim && !active && 'opacity-55'
       )}
     >
-      {tag && (
-        <span className="absolute left-2 top-2 z-[1] rounded-md bg-go-soft px-1.5 py-0.5 text-[0.6875rem] font-[800] text-go-green">
-          {tag}
-        </span>
-      )}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={tariffImage(code)}
         alt=""
-        className="h-[66px] w-full object-contain mix-blend-multiply"
+        className="h-[46px] w-full object-contain mix-blend-multiply"
       />
-      <span className="mt-1 text-[0.9375rem] font-[800] text-go-ink">{name}</span>
-      <span className="text-[0.75rem] text-go-muted">{note}</span>
-      {price && <span className="mt-1 text-[1rem] font-[900] text-go-ink">{price}</span>}
+      <span className="mt-0.5 text-[0.8125rem] font-[800] text-go-ink">{name}</span>
+      {price && <span className="text-[0.9375rem] font-[900] text-go-ink">{price}</span>}
+      <span className="text-[0.6875rem] text-go-muted">{note}</span>
     </button>
   )
 }
+
+const TariffRow = ({ children }: { children: ReactNode }) => (
+  <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:-mx-5 lg:px-5">
+    {children}
+  </div>
+)
 
 function Pill({
   children,
@@ -480,7 +554,7 @@ function Pill({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-full border-0 px-3.5 py-2.5 text-[0.8125rem] font-[700]',
+        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 px-3 py-2.5 text-[0.8125rem] font-[700]',
         on ? 'bg-go-soft text-go-green' : 'bg-go-chip text-go-ink',
         onClick && 'cursor-pointer'
       )}
@@ -490,17 +564,13 @@ function Pill({
   )
 }
 
-/** Pastga yopishgan sariq tugma (telefonda) */
-function BottomBar({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className="fixed inset-x-0 bottom-0 z-[60] border-0 border-t border-solid border-go-line bg-white/[0.97] backdrop-blur lg:static lg:mt-5 lg:border-0 lg:bg-transparent"
-      style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
-    >
-      <div className="mx-auto w-full max-w-[640px] px-4 pt-3 lg:px-0">{children}</div>
-    </div>
-  )
-}
+const IconGps = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
+    <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+    <circle cx="12" cy="12" r="7.5" stroke="currentColor" strokeWidth="2" />
+    <path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="currentColor" strokeWidth="2" />
+  </svg>
+)
 
 /* ───────────────────────── 1–2. Chaqirish ───────────────────────── */
 
@@ -516,6 +586,7 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
   }
   const [to, setTo] = useState<Place | null>(null)
   const [picking, setPicking] = useState<'from' | 'to' | null>(null)
+  const [moving, setMoving] = useState(false)
   const [tariff, setTariff] = useState(ECONOMY)
   const [women, setWomen] = useState(false)
   const [comment, setComment] = useState('')
@@ -523,22 +594,24 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
   const [ordering, setOrdering] = useState(false)
   const [recent] = useState<Place[]>(loadRecent)
 
-  // Olib ketish joyining ko'cha nomi
+  // Olib ketish joyining ko'cha nomi (xarita to'xtaganda)
   const needAddr = !from.address
   useEffect(() => {
     if (!needAddr) return
     let live = true
-    reverseGeocode(from.lat, from.lng, ymaps).then((a) => {
-      if (live) setFromSel({ address: shortAddress(a), lat: from.lat, lng: from.lng })
-    })
+    const t = setTimeout(() => {
+      reverseGeocode(from.lat, from.lng, ymaps).then((a) => {
+        if (live) setFromSel({ address: shortAddress(a), lat: from.lat, lng: from.lng })
+      })
+    }, 250)
     return () => {
       live = false
+      clearTimeout(t)
     }
   }, [needAddr, from.lat, from.lng, ymaps])
 
-  const quoteKey = ['go', 'rides', 'quote', from.lat, from.lng, to?.lat, to?.lng, women]
   const quoteQ = useQuery({
-    queryKey: quoteKey,
+    queryKey: ['go', 'rides', 'quote', from.lat, from.lng, to?.lat, to?.lng, women],
     queryFn: () => quoteTaxi(from, to!, women),
     enabled: !!to,
     retry: false,
@@ -566,6 +639,15 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
     const place = { address: shortAddress(p.address), lat: p.lat, lng: p.lng }
     if (picking === 'from') setFromSel(place)
     else setTo(place)
+  }
+
+  const gps = () => {
+    if (!navigator.geolocation) return message.error("Joylashuvni aniqlab bo'lmadi")
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => setFromSel({ address: '', lat: coords.latitude, lng: coords.longitude }),
+      () => message.error("Joylashuvni aniqlab bo'lmadi — xaritani surib belgilang"),
+      { timeout: 10000, enableHighAccuracy: true }
+    )
   }
 
   const order = async () => {
@@ -602,149 +684,165 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
   )
   const fromText = from.address || 'Manzil aniqlanmoqda…'
 
-  /* ── 1. Qayerga boramiz? ── */
+  /* ── 1. Qayerga? ── */
   if (!to) {
     const here: LatLng = [from.lat, from.lng]
-    const places = recent.filter((p) => distKm(here, [p.lat, p.lng]) > 0.15).slice(0, 5)
+    const places = recent.filter((p) => distKm(here, [p.lat, p.lng]) > 0.15).slice(0, 4)
     return (
       <>
-        <TaxiHeader title="Taksi" sub={`Qayerdan: ${fromText}`} onSub={() => setPicking('from')} />
-        <Body>
-          <button
-            type="button"
-            onClick={() => setPicking('to')}
-            className="relative mt-2 block h-[172px] w-full cursor-pointer overflow-hidden rounded-[24px] border-0 bg-[linear-gradient(135deg,#FFE68A_0%,#FFC93C_100%)] p-0 text-left shadow-[0_8px_24px_rgba(245,180,0,0.25)] lg:h-[200px]"
-          >
-            <span className="absolute left-[18px] top-[18px] max-w-[60%]">
-              <span className="block text-[1.375rem] font-[900] leading-[1.15] tracking-[-0.3px] text-go-ink lg:text-[1.75rem]">
-                Qayerga boramiz?
-              </span>
-              <span className="mt-1 block text-[0.8125rem] font-[500] text-[#7A5A00]">
-                Narx oldindan ma&apos;lum, to&apos;lov naqd
-              </span>
-            </span>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/go/taxi_economy.webp"
-              alt=""
-              className="absolute -right-2 top-2 w-[150px] mix-blend-multiply lg:w-[200px]"
+        <Screen
+          map={(inset) => (
+            <TaxiMap
+              insetLeft={inset}
+              pick={{
+                center: here,
+                onMove: () => setMoving(true),
+                onIdle: (c) => {
+                  setMoving(false)
+                  if (distKm(c, here) > 0.005) setFromSel({ address: '', lat: c[0], lng: c[1] })
+                },
+              }}
             />
-            <span className="absolute inset-x-3 bottom-3 flex items-center gap-2.5 rounded-[14px] bg-white px-4 py-3.5 text-[1rem] font-[700] text-go-hint shadow-[0_4px_14px_rgba(0,0,0,0.08)]">
-              <IconSearch size={20} className="text-go-ink" />
-              Manzilni kiriting
-            </span>
-          </button>
-
-          <Section title="Tariflar">
-            <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
-              {TARIFF_PREVIEW.map((t) => (
-                <TariffCard
-                  key={t.code}
-                  code={t.code}
-                  name={t.name}
-                  note={t.note}
-                  active={tariff === t.code}
-                  onClick={() => setTariff(t.code)}
-                />
-              ))}
-            </div>
-          </Section>
-
-          {places.length > 0 && (
-            <Section title="Oxirgi joylar">
-              <div>
-                {places.map((p) => (
-                  <button
-                    key={`${p.lat},${p.lng}`}
-                    type="button"
-                    onClick={() => setTo(p)}
-                    className="flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-go-line bg-transparent px-0 py-3 text-left"
-                  >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-go-goldsoft text-[1.0625rem]">
-                      🕘
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[0.9375rem] font-[700] text-go-ink">
-                        {p.address}
-                      </span>
-                      {p.sub && (
-                        <span className="block truncate text-[0.8125rem] text-go-muted">
-                          {p.sub}
-                        </span>
-                      )}
-                    </span>
-                    <span className="shrink-0 text-[0.75rem] text-go-hint">
-                      {fmtKm(distKm(here, [p.lat, p.lng]))}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </Section>
           )}
-
+          overlay={<CenterPin moving={moving} />}
+          right={
+            <RoundBtn label="Mening joylashuvim" onClick={gps}>
+              <IconGps />
+            </RoundBtn>
+          }
+        >
+          <div className="mb-3 flex items-center gap-2.5 px-0.5 text-[0.875rem]">
+            <Dot c="g" />
+            <b className="min-w-0 flex-1 truncate font-[600] text-go-ink">{fromText}</b>
+            <button
+              type="button"
+              onClick={() => setPicking('from')}
+              className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-[0.8125rem] font-[700] text-go-blue"
+            >
+              O&apos;zgartirish
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setPicking('to')}
-            className="mt-2 flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-0 py-3 text-left"
+            className="flex w-full cursor-pointer items-center gap-3 rounded-[14px] border-0 bg-go-chip px-4 py-4 text-left"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-go-chip text-[1.0625rem]">
-              📍
-            </span>
-            <span className="text-[0.9375rem] font-[700] text-go-ink">Xaritadan tanlash</span>
+            <IconSearch size={20} />
+            <span className="text-[1.0625rem] font-[700] text-go-hint">Qayerga borasiz?</span>
           </button>
-        </Body>
+          <div className="mt-1.5">
+            {places.map((p) => (
+              <button
+                key={`${p.lat},${p.lng}`}
+                type="button"
+                onClick={() => setTo(p)}
+                className="flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-go-line bg-transparent px-0.5 py-3 text-left"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-go-chip text-[1rem]">
+                  🕘
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[0.9375rem] font-[600] text-go-ink">
+                    {p.address}
+                  </span>
+                  {p.sub && (
+                    <span className="block truncate text-[0.8125rem] text-go-muted">{p.sub}</span>
+                  )}
+                </span>
+                <span className="shrink-0 text-[0.75rem] text-go-hint">
+                  {fmtKm(distKm(here, [p.lat, p.lng]))}
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setPicking('to')}
+              className="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-0.5 py-3 text-left"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-go-chip text-[1rem]">
+                📍
+              </span>
+              <span className="text-[0.9375rem] font-[600] text-go-ink">Xaritadan tanlash</span>
+            </button>
+          </div>
+          <TariffRow>
+            {TARIFF_PREVIEW.map((t) => (
+              <TariffCard
+                key={t.code}
+                code={t.code}
+                name={t.name}
+                note={t.note}
+                active={tariff === t.code}
+                onClick={() => setTariff(t.code)}
+              />
+            ))}
+          </TariffRow>
+        </Screen>
         {picker}
       </>
     )
   }
 
-  /* ── 2. Tarif, narx va chaqirish ── */
-  const noDrivers = chosen && chosen.nearby_drivers === 0
-  const ready = !!chosen && !quoteQ.isFetching && !!from.address
+  /* ── 2. Narx va chaqirish ── */
   return (
     <>
-      <TaxiHeader title="Taksi" onBack={() => setTo(null)} />
-      <Body>
-        <MapCard from={[from.lat, from.lng]} to={[to.lat, to.lng]} />
-        <RouteCard
+      <Screen
+        onBack={() => setTo(null)}
+        map={(inset) => (
+          <TaxiMap
+            insetLeft={inset}
+            from={[from.lat, from.lng]}
+            to={[to.lat, to.lng]}
+            line={{ a: [from.lat, from.lng], b: [to.lat, to.lng] }}
+          />
+        )}
+      >
+        <RouteBox
           from={fromText}
           to={to.address}
-          toEnd={quote ? `${fmtKm(quote.distance_km)} · ${quote.duration_min} daq` : null}
           onFrom={() => setPicking('from')}
           onTo={() => setPicking('to')}
         />
+        {quote && (
+          <p className="m-0 mt-2 px-0.5 text-[0.8125rem] text-go-muted">
+            {fmtKm(quote.distance_km)} · ~{quote.duration_min} daqiqa yo&apos;l
+          </p>
+        )}
 
-        <Section title="Tarif">
-          {quoteQ.error ? (
-            <div className="rounded-[14px] bg-[#FFF1F0] p-3.5 text-[0.9375rem] font-[600] text-[#C2410C]">
-              {(quoteQ.error as Error).message}
-            </div>
-          ) : !tariffs.length ? (
-            <div className="flex gap-2.5">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-[150px] w-[132px] rounded-[18px]" />
-              ))}
-            </div>
-          ) : (
-            <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
-              {tariffs.map((t) => (
-                <TariffCard
-                  key={t.code}
-                  code={t.code}
-                  name={t.name}
-                  note={t.nearby_drivers === 0 ? "Hozir yo'q" : t.description || `${t.seats} o'rin`}
-                  price={fmtSum(t.price)}
-                  tag={t.eta_min != null ? `${t.eta_min} daq` : null}
-                  active={chosen?.code === t.code}
-                  disabled={t.nearby_drivers === 0}
-                  onClick={() => setTariff(t.code)}
-                />
-              ))}
-            </div>
-          )}
-        </Section>
+        {quoteQ.error ? (
+          <div className="mt-3 rounded-[14px] bg-[#FFF1F0] p-3.5 text-[0.9375rem] font-[600] text-[#C2410C]">
+            {(quoteQ.error as Error).message}
+          </div>
+        ) : !tariffs.length ? (
+          <div className="mt-3 flex gap-2">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-[118px] w-[104px] rounded-[16px]" />
+            ))}
+          </div>
+        ) : (
+          <TariffRow>
+            {tariffs.map((t) => (
+              <TariffCard
+                key={t.code}
+                code={t.code}
+                name={t.name}
+                price={fmtSum(t.price)}
+                note={
+                  t.nearby_drivers === 0
+                    ? "Hozir yo'q"
+                    : t.eta_min != null
+                      ? `${t.eta_min} daq`
+                      : `${t.seats} o'rin`
+                }
+                active={chosen?.code === t.code}
+                dim={t.nearby_drivers === 0}
+                onClick={() => setTariff(t.code)}
+              />
+            ))}
+          </TariffRow>
+        )}
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="-mx-4 mt-2.5 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:-mx-5 lg:px-5">
           <Pill>💵 Naqd</Pill>
           <Pill on={!!comment.trim()} onClick={() => setEditComment((v) => !v)}>
             💬 {comment.trim() ? 'Izoh ✓' : 'Izoh'}
@@ -764,42 +862,43 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
             maxLength={300}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Masalan: darvoza oldida turaman"
-            className="mt-3 h-12 w-full rounded-[14px] border-0 bg-go-chip px-4 text-[0.9375rem] outline-none"
+            className="mt-2.5 h-12 w-full rounded-[12px] border-0 bg-go-chip px-4 text-[0.9375rem] outline-none"
           />
         )}
-        {noDrivers && (
-          <p className="m-0 mt-3 rounded-[12px] bg-[#FFF7ED] px-3.5 py-2.5 text-[0.8125rem] text-[#B45309]">
+
+        {chosen && chosen.nearby_drivers === 0 && (
+          <p className="m-0 mt-2.5 rounded-[10px] bg-[#FFF7ED] px-3 py-2 text-[0.8125rem] text-[#B45309]">
             Bu tarifda hozir yaqinda bo&apos;sh haydovchi yo&apos;q — baribir chaqirib
             ko&apos;rishingiz yoki boshqa tarifni tanlashingiz mumkin.
           </p>
         )}
-      </Body>
-      <BottomBar>
+
         <button
           type="button"
-          disabled={!ready || ordering}
+          disabled={!chosen || quoteQ.isFetching || ordering || !from.address}
           onClick={order}
           className={cx(
-            'flex min-h-[56px] w-full cursor-pointer items-center gap-2 rounded-[16px] border-0 bg-go-gold px-5 text-left text-go-ink transition-colors hover:bg-[#E5A800]',
-            (!ready || ordering) && 'pointer-events-none opacity-50'
+            'mt-3 flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center rounded-[16px] border-0 bg-go-gold px-5 leading-tight text-go-ink transition-colors hover:bg-[#E5A800]',
+            (!chosen || quoteQ.isFetching || ordering || !from.address) &&
+              'pointer-events-none opacity-50'
           )}
         >
-          {ordering && (
-            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-solid border-current border-t-transparent" />
-          )}
-          <span className="text-[1.0625rem] font-[900]">
-            {chosen ? `${chosen.name} chaqirish` : 'Taksi chaqirish'}
+          <span className="flex items-center gap-2 text-[1.0625rem] font-[900]">
+            {ordering && (
+              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-solid border-current border-t-transparent" />
+            )}
+            Chaqirish
           </span>
           {chosen && (
-            <span className="ml-auto text-[0.9375rem] font-[700] opacity-85">
-              {fmtSum(chosen.price)}
+            <span className="text-[0.8125rem] font-[600] opacity-75">
+              {chosen.name} · {fmtSum(chosen.price)}
             </span>
           )}
         </button>
-        <p className="m-0 mt-1.5 text-center text-[0.75rem] text-go-hint">
-          Narx qat&apos;iy — yo&apos;lda o&apos;zgarmaydi
+        <p className="m-0 mt-2 text-center text-[0.75rem] text-go-hint">
+          Narx oldindan ma&apos;lum — yo&apos;lda o&apos;zgarmaydi
         </p>
-      </BottomBar>
+      </Screen>
       {picker}
     </>
   )
@@ -841,10 +940,11 @@ function Action({
   busy?: boolean
 }) {
   const cls = cx(
-    'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] border-0 px-1 py-2.5 text-center text-[0.8125rem] font-[700] no-underline',
+    'flex flex-col items-center justify-center gap-1 rounded-[14px] border-0 px-1 py-2.5 text-center text-[0.8125rem] font-[600] no-underline',
     tone === 'gold' ? 'bg-go-gold text-go-ink' : 'bg-go-chip',
     tone === 'red' ? 'text-go-red' : 'text-go-ink',
-    busy && 'pointer-events-none opacity-50'
+    busy && 'pointer-events-none opacity-50',
+    'cursor-pointer'
   )
   const inner = (
     <>
@@ -860,61 +960,6 @@ function Action({
     <button type="button" onClick={onClick} className={cls}>
       {inner}
     </button>
-  )
-}
-
-/** Ovqat buyurtmasi kuzatuvidek qadamlar */
-function Steps({ o }: { o: RideOrder }) {
-  const steps = [
-    { label: 'Buyurtma berildi', at: o.created_at, hint: '' },
-    {
-      label: "Haydovchi yo'lda",
-      at: o.accepted_at,
-      hint: o.status === 'SEARCHING' ? 'Yaqin haydovchilarga yuborildi' : '',
-    },
-    { label: 'Haydovchi yetib keldi', at: o.arrived_at, hint: '' },
-    { label: "Yo'ldamiz", at: o.started_at, hint: '' },
-    { label: `Yetib keldingiz · ${fmtSum(o.price)} naqd`, at: o.completed_at, hint: '' },
-  ]
-  const current = FINAL_STATUSES.includes(o.status) ? -1 : steps.findIndex((s) => !s.at)
-  return (
-    <div className="mt-3 rounded-[20px] border border-solid border-go-line2 bg-white px-4 py-2">
-      {steps.map((s, i) => {
-        const done = !!s.at
-        const now = i === current
-        return (
-          <div key={s.label} className="flex items-start gap-3 py-2">
-            <span
-              className={cx(
-                'mt-px flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[0.75rem] font-[800]',
-                done
-                  ? 'bg-go-bright text-white'
-                  : now
-                    ? 'bg-go-gold text-go-ink'
-                    : 'bg-go-chip text-go-hint'
-              )}
-            >
-              {done ? '✓' : i + 1}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span
-                className={cx(
-                  'block text-[0.9375rem] font-[700]',
-                  done || now ? 'text-go-ink' : 'text-go-hint'
-                )}
-              >
-                {s.label}
-              </span>
-              {(done ? hhmm(s.at) : now ? s.hint : '') && (
-                <span className="block text-[0.75rem] text-go-muted">
-                  {done ? hhmm(s.at) : s.hint}
-                </span>
-              )}
-            </span>
-          </div>
-        )
-      })}
-    </div>
   )
 }
 
@@ -987,65 +1032,58 @@ function RideView({ initial, onNew }: { initial: RideOrder; onNew: () => void })
     }
   }
 
-  const leave = () => {
-    if (window.history.length > 1) window.history.back()
-    else window.location.href = '/'
-  }
-
   const d = o.driver
   const car: LatLng | null = d && d.lat != null && d.lng != null ? [d.lat, d.lng] : null
   const from = pt(o.from)
   const to = pt(o.to)
   const active =
     !!d && (o.status === 'ACCEPTED' || o.status === 'ARRIVED' || o.status === 'IN_PROGRESS')
-  const tariffName = o.tariff?.name || 'Oddiy'
 
-  const map =
-    o.status === 'IN_PROGRESS' ? (
-      <MapCard to={to} car={car} dashed />
-    ) : o.status === 'ACCEPTED' || o.status === 'ARRIVED' ? (
-      <MapCard from={from} car={car} dashed />
-    ) : (
-      <MapCard from={from} to={to} height="h-[200px] lg:h-[260px]" />
-    )
+  let mapProps: Omit<Parameters<typeof TaxiMap>[0], 'insetLeft'>
+  if (o.status === 'SEARCHING') mapProps = { from, pulse: from }
+  else if (o.status === 'ACCEPTED')
+    mapProps = { from, car, line: car && from ? { a: car, b: from, dashed: true } : null }
+  else if (o.status === 'ARRIVED') mapProps = { from, car }
+  else if (o.status === 'IN_PROGRESS')
+    mapProps = { to, car, line: car && to ? { a: car, b: to, dashed: true } : null }
+  else mapProps = { from, to, line: from && to ? { a: from, b: to } : null }
 
-  let card: ReactNode
+  let body: ReactNode
   if (o.status === 'SEARCHING') {
     const started = o.search ? new Date(o.search.started_at).getTime() : Date.now()
     const total = o.search?.timeout_sec || 180
     const pct = Math.min(100, ((Date.now() - started) / 1000 / total) * 100)
-    card = (
+    body = (
       <>
-        <div className="text-[1.3125rem] font-[900] tracking-[-0.3px] text-go-ink">
-          Haydovchi qidirilmoqda…
-        </div>
-        <div className="mt-0.5 text-[0.8125rem] text-go-muted">
-          {tariffName}
-          {o.women_only ? ' · ayol haydovchi' : ''} · {fmtSum(o.price)} naqd
-        </div>
+        <Title>Haydovchi qidirilmoqda…</Title>
         <div className="mt-3 h-1.5 overflow-hidden rounded bg-go-chip">
           <div className="h-full rounded bg-go-gold transition-all" style={{ width: `${pct}%` }} />
         </div>
-        <Button block variant="ghost" className="mt-4" loading={busy} onClick={cancel}>
+        <p className="m-0 mt-2 text-[0.8125rem] text-go-muted">
+          {o.tariff?.name || 'Oddiy'}
+          {o.women_only ? ' · ayol haydovchi' : ''} · yaqin haydovchilarga yuborildi
+        </p>
+        <div className="mt-3.5">
+          <RouteBox from={o.from.address} to={o.to.address} right={fmtSum(o.price)} />
+        </div>
+        <Button block variant="ghost" className="mt-3" loading={busy} onClick={cancel}>
           Bekor qilish
         </Button>
       </>
     )
   } else if (active && d) {
-    const title =
+    const [title, sub] =
       o.status === 'ACCEPTED'
-        ? d.eta_min != null
-          ? `${d.eta_min} daqiqada keladi`
-          : "Haydovchi yo'lda"
+        ? [
+            d.eta_min != null ? `${d.eta_min} daqiqada keladi` : "Haydovchi yo'lda",
+            `${o.tariff?.name || 'Oddiy'} · ${d.car_color} ${d.car_model}`,
+          ]
         : o.status === 'ARRIVED'
-          ? 'Haydovchi sizni kutyapti'
-          : "Yo'ldamiz"
-    card = (
+          ? ['Haydovchi yetib keldi', `Sizni kutmoqda — ${d.car_color} ${d.car_model}`]
+          : ["Yo'ldamiz", `Manzil: ${o.to.address}`]
+    body = (
       <>
-        <div className="text-[1.3125rem] font-[900] tracking-[-0.3px] text-go-ink">{title}</div>
-        <div className="mt-0.5 text-[0.8125rem] text-go-muted">
-          {tariffName} · {d.car_color} {d.car_model}
-        </div>
+        <Title sub={sub}>{title}</Title>
         <div className="my-3.5 flex items-center gap-3">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-go-goldsoft text-[1.125rem] font-[900] text-go-ink">
             {(d.name || 'H').charAt(0).toUpperCase()}
@@ -1070,19 +1108,20 @@ function RideView({ initial, onNew }: { initial: RideOrder; onNew: () => void })
             <Action icon="📞" label="Qo'ng'iroq" tone="gold" busy />
           )}
           <Action icon="🛡️" label="Xavfsizlik" onClick={sos} tone="red" />
-          {o.can_cancel && <Action icon="✕" label="Bekor" onClick={cancel} busy={busy} />}
+          {o.can_cancel && <Action icon="✕" label="Bekor qilish" onClick={cancel} busy={busy} />}
+        </div>
+        <div className="mt-3.5 flex items-center justify-between border-0 border-t border-solid border-go-line pt-3 text-[0.875rem]">
+          <span className="text-go-muted">To&apos;lov naqd</span>
+          <b className="text-go-ink">{fmtSum(o.price)}</b>
         </div>
       </>
     )
   } else if (o.status === 'COMPLETED') {
-    card = (
+    body = (
       <>
-        <div className="text-[1.3125rem] font-[900] tracking-[-0.3px] text-go-ink">
+        <Title sub={`To'lov: ${fmtSum(o.price)} naqd. MilliyGo bilan yurganingiz uchun rahmat!`}>
           Yetib keldingiz! 🎉
-        </div>
-        <div className="mt-0.5 text-[0.875rem] text-go-muted">
-          To&apos;lov: {fmtSum(o.price)} naqd. MilliyGo bilan yurganingiz uchun rahmat!
-        </div>
+        </Title>
         {o.can_rate ? (
           <>
             <p className="m-0 mt-4 text-center font-[700] text-go-ink">Safar qanday o&apos;tdi?</p>
@@ -1127,18 +1166,19 @@ function RideView({ initial, onNew }: { initial: RideOrder; onNew: () => void })
     )
   } else {
     const expired = o.status === 'EXPIRED'
-    card = (
+    body = (
       <>
-        <div className="text-[1.3125rem] font-[900] tracking-[-0.3px] text-go-ink">
+        <Title
+          sub={
+            expired
+              ? "Hamma haydovchilar band. Bir-ikki daqiqadan keyin yana urinib ko'ring."
+              : o.cancelled_by === 'ADMIN'
+                ? "Operator safarni bekor qildi. Savol bo'lsa, qo'llab-quvvatlashga yozing."
+                : "Kerak bo'lsa, qayta chaqirasiz."
+          }
+        >
           {expired ? "Hozircha bo'sh haydovchi topilmadi 😔" : 'Safar bekor qilindi'}
-        </div>
-        <div className="mt-1 text-[0.875rem] text-go-muted">
-          {expired
-            ? "Hamma haydovchilar band. Bir-ikki daqiqadan keyin yana urinib ko'ring yoki boshqa tarifni tanlang."
-            : o.cancelled_by === 'ADMIN'
-              ? "Operator safarni bekor qildi. Savol bo'lsa, qo'llab-quvvatlashga yozing."
-              : "Kerak bo'lsa, qayta chaqirasiz."}
-        </div>
+        </Title>
         <Button block variant="gold" className="mt-4" onClick={onNew}>
           Qayta chaqirish
         </Button>
@@ -1146,19 +1186,7 @@ function RideView({ initial, onNew }: { initial: RideOrder; onNew: () => void })
     )
   }
 
-  return (
-    <>
-      <TaxiHeader title={`Safar #${o.number}`} onBack={leave} />
-      <Body>
-        {map}
-        <div className="mt-3 rounded-[20px] border border-solid border-go-line2 bg-white p-4 shadow-[0_4px_18px_rgba(0,0,0,0.05)]">
-          {card}
-        </div>
-        <RouteCard from={o.from.address} to={o.to.address} />
-        {o.status !== 'CANCELLED' && o.status !== 'EXPIRED' && <Steps o={o} />}
-      </Body>
-    </>
-  )
+  return <Screen map={(inset) => <TaxiMap insetLeft={inset} {...mapProps} />}>{body}</Screen>
 }
 
 /* ───────────────────────── Sahifa ───────────────────────── */
@@ -1181,39 +1209,28 @@ export default function TaxiPage() {
 
   if (!hydrated || !checked)
     return (
-      <>
-        <TaxiHeader title="Taksi" />
-        <Body>
-          <Skeleton className="mt-2 h-[172px] rounded-[24px]" />
-          <Skeleton className="mt-6 h-[150px] rounded-[18px]" />
-        </Body>
-      </>
+      <Screen map={(inset) => <TaxiMap insetLeft={inset} />}>
+        <Skeleton className="h-[52px] rounded-[14px]" />
+        <Skeleton className="mt-3 h-[120px] rounded-[14px]" />
+      </Screen>
     )
 
   if (!isAuthenticated)
     return (
-      <>
-        <TaxiHeader title="Taksi" />
-        <Body>
-          <div className="mt-2 rounded-[24px] bg-[linear-gradient(135deg,#FFE68A_0%,#FFC93C_100%)] p-5 text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/go/taxi_economy.webp"
-              alt=""
-              className="mx-auto w-[160px] mix-blend-multiply"
-            />
-            <h2 className="m-0 mt-1 text-[1.25rem] font-[900] text-go-ink">
-              Taksi chaqirish uchun kiring
-            </h2>
-            <p className="m-0 mt-1 text-[0.875rem] text-[#7A5A00]">
-              Haydovchi siz bilan bog&apos;lanishi uchun telefon raqamingiz kerak.
-            </p>
-            <Button block className="mt-4" onClick={openLogin}>
-              Kirish
-            </Button>
-          </div>
-        </Body>
-      </>
+      <Screen map={(inset) => <TaxiMap insetLeft={inset} />}>
+        <div className="py-2 text-center">
+          <div className="text-[2.5rem] leading-none">🚕</div>
+          <h2 className="m-0 mt-2 text-[1.25rem] font-[900] text-go-ink">
+            Taksi chaqirish uchun kiring
+          </h2>
+          <p className="m-0 mt-1 text-[0.875rem] text-go-muted">
+            Haydovchi siz bilan bog&apos;lanishi uchun telefon raqamingiz kerak.
+          </p>
+          <Button block variant="gold" className="mt-4" onClick={openLogin}>
+            Kirish
+          </Button>
+        </div>
+      </Screen>
     )
 
   return ride ? (
