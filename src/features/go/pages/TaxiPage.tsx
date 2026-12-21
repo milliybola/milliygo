@@ -2,7 +2,7 @@ import { Circle, Map, Placemark, Polyline, useYMaps } from '@pbe/react-yandex-ma
 import { message } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import LocationPicker, { type PickedPlace } from '../components/LocationPicker'
+import { LocationService } from '@/services/location-service'
 import { reverseGeocode } from '../lib/geocode'
 import { useHydrated, useSession, useUserLocation } from '../lib/session'
 import {
@@ -278,17 +278,22 @@ function TaxiMap({
 }
 
 /** Markazdagi «Shu yerdan olib ketamiz» belgisi — uchi aynan xarita markazida */
-function CenterPin({ moving }: { moving: boolean }) {
+function CenterPin({ moving, to }: { moving: boolean; to?: boolean }) {
   return (
     <div
       className="pointer-events-none absolute left-1/2 top-1/2 z-[2] flex flex-col items-center transition-transform duration-150"
       style={{ transform: `translate(-50%, calc(-100% + 7px)) translateY(${moving ? -8 : 0}px)` }}
     >
       <span className="whitespace-nowrap rounded-[10px] bg-go-ink px-2.5 py-1.5 text-[0.8125rem] font-[700] text-white shadow-[0_2px_8px_rgba(0,0,0,0.2)]">
-        {moving ? 'Joy tanlanmoqda…' : 'Shu yerdan olib ketamiz'}
+        {moving ? 'Joy tanlanmoqda…' : to ? 'Shu yerga boramiz' : 'Shu yerdan olib ketamiz'}
       </span>
       <span className="h-[22px] w-[3px] bg-go-ink" />
-      <span className="-mt-0.5 h-[14px] w-[14px] rounded-full border-[3px] border-solid border-white bg-go-bright shadow-[0_0_0_1px_rgba(0,0,0,0.2)]" />
+      <span
+        className={cx(
+          '-mt-0.5 h-[14px] w-[14px] rounded-full border-[3px] border-solid border-white shadow-[0_0_0_1px_rgba(0,0,0,0.2)]',
+          to ? 'bg-go-red' : 'bg-go-bright'
+        )}
+      />
     </div>
   )
 }
@@ -574,6 +579,298 @@ const IconGps = () => (
 
 /* ───────────────────────── 1–2. Chaqirish ───────────────────────── */
 
+/* ─────────── Manzil tanlash: asosiy xaritaning o'zida belgi + qidiruv paneli ─────────── */
+
+type Target = 'from' | 'to'
+
+function askGps(ok: (p: LatLng) => void) {
+  if (!navigator.geolocation) return message.error("Joylashuvni aniqlab bo'lmadi")
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => ok([coords.latitude, coords.longitude]),
+    () => message.error("Joylashuvni aniqlab bo'lmadi — xaritani surib belgilang"),
+    { timeout: 10000, enableHighAccuracy: true }
+  )
+}
+
+/** Xaritani surib joy tanlash: markazda belgi, pastda manzil va «Tayyor» */
+function PinPicker({
+  target,
+  start,
+  onDone,
+  onBack,
+  onSearch,
+}: {
+  target: Target
+  start: Place
+  onDone: (p: Place) => void
+  onBack: () => void
+  onSearch: () => void
+}) {
+  const ymaps = useYMaps(['geocode'])
+  const [pos, setPos] = useState<LatLng>([start.lat, start.lng])
+  const [addr, setAddr] = useState(start.address)
+  const [moving, setMoving] = useState(false)
+  const isTo = target === 'to'
+
+  useEffect(() => {
+    if (addr) return
+    let live = true
+    const t = setTimeout(() => {
+      reverseGeocode(pos[0], pos[1], ymaps).then((a) => {
+        if (live) setAddr(shortAddress(a))
+      })
+    }, 250)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [addr, pos, ymaps])
+
+  const ready = !moving && !!addr
+  return (
+    <Screen
+      onBack={onBack}
+      map={(inset) => (
+        <TaxiMap
+          insetLeft={inset}
+          pick={{
+            center: pos,
+            onMove: () => setMoving(true),
+            onIdle: (c) => {
+              setMoving(false)
+              if (distKm(c, pos) > 0.005) {
+                setPos(c)
+                setAddr('')
+              }
+            },
+          }}
+        />
+      )}
+      overlay={<CenterPin moving={moving} to={isTo} />}
+      right={
+        <RoundBtn
+          label="Mening joylashuvim"
+          onClick={() =>
+            askGps((p) => {
+              setPos(p)
+              setAddr('')
+            })
+          }
+        >
+          <IconGps />
+        </RoundBtn>
+      }
+    >
+      <Title sub="Xaritani suring — belgi turgan joy tanlanadi">
+        {isTo ? 'Qayerga borasiz?' : 'Qayerdan olib ketamiz?'}
+      </Title>
+      <button
+        type="button"
+        onClick={onSearch}
+        className="mt-3 flex w-full cursor-pointer items-center gap-3 rounded-[14px] border-0 bg-go-chip px-4 py-3.5 text-left"
+      >
+        <Dot c={isTo ? 'r' : 'g'} />
+        <span
+          className={cx(
+            'min-w-0 flex-1 truncate text-[1rem] font-[700]',
+            ready ? 'text-go-ink' : 'text-go-hint'
+          )}
+        >
+          {moving ? 'Joy tanlanmoqda…' : addr || 'Manzil aniqlanmoqda…'}
+        </span>
+        <IconSearch size={18} />
+      </button>
+      <button
+        type="button"
+        disabled={!ready}
+        onClick={() => onDone({ address: addr, lat: pos[0], lng: pos[1] })}
+        className={cx(
+          'mt-3 flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-[16px] border-0 bg-go-gold px-5 text-[1.0625rem] font-[900] text-go-ink transition-colors hover:bg-[#E5A800]',
+          !ready && 'pointer-events-none opacity-50'
+        )}
+      >
+        Tayyor
+      </button>
+    </Screen>
+  )
+}
+
+function PlaceRow({
+  icon,
+  title,
+  sub,
+  end,
+  onClick,
+}: {
+  icon: ReactNode
+  title: string
+  sub?: string
+  end?: ReactNode
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-go-line bg-transparent px-0.5 py-3 text-left"
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-go-chip text-[1rem]">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[0.9375rem] font-[600] text-go-ink">{title}</span>
+        {sub && <span className="block truncate text-[0.8125rem] text-go-muted">{sub}</span>}
+      </span>
+      {end && <span className="shrink-0 text-[0.75rem] text-go-hint">{end}</span>}
+    </button>
+  )
+}
+
+/** Manzilni yozib topish: mashhur joylar (bazadan), topilmasa Yandex qidiruvi */
+function SearchPanel({
+  target,
+  here,
+  recent,
+  onPick,
+  onMap,
+  onGps,
+  onClose,
+}: {
+  target: Target
+  here: LatLng
+  recent: Place[]
+  onPick: (p: Place) => void
+  onMap: () => void
+  onGps: () => void
+  onClose: () => void
+}) {
+  const ymaps = useYMaps(['geocode'])
+  const [q, setQ] = useState('')
+  const [found, setFound] = useState<{ term: string; list: Place[] } | null>(null)
+  const term = q.trim()
+
+  useEffect(() => {
+    if (term.length < 2) return
+    let live = true
+    const t = setTimeout(async () => {
+      let list: Place[] = []
+      try {
+        const r = await LocationService.getPopularLocations({ search: term })
+        list = (r?.data?.locations || [])
+          .map((l) => ({
+            address: l.name,
+            sub: l.orientir ? `${l.address} (${l.orientir})` : l.address,
+            lat: parseFloat(l.latitude),
+            lng: parseFloat(l.longitude),
+          }))
+          .filter(validPlace)
+      } catch {
+        /* Yandex'ga o'tamiz */
+      }
+      if (!list.length && ymaps?.geocode) {
+        try {
+          const g: any = await ymaps.geocode(term, {
+            results: 6,
+            boundedBy: [
+              [HOME[0] - 0.25, HOME[1] - 0.35],
+              [HOME[0] + 0.25, HOME[1] + 0.35],
+            ],
+          })
+          g.geoObjects.each((o: any) => {
+            const [lat, lng] = o.geometry.getCoordinates()
+            list.push({
+              address: o.properties.get('name'),
+              sub: o.properties.get('description'),
+              lat,
+              lng,
+            })
+          })
+        } catch {
+          /* topilmadi */
+        }
+      }
+      if (live) setFound({ term, list: list.filter(validPlace) })
+    }, 300)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [term, ymaps])
+
+  const searching = term.length >= 2
+  const loading = searching && found?.term !== term
+  const list = searching
+    ? found?.term === term
+      ? found.list
+      : []
+    : recent.filter((p) => distKm(here, [p.lat, p.lng]) > 0.15).slice(0, 6)
+
+  return (
+    <div className="absolute inset-0 z-[30] flex flex-col bg-white lg:bottom-4 lg:left-4 lg:right-auto lg:top-4 lg:w-[400px] lg:rounded-[20px] lg:shadow-[0_6px_28px_rgba(0,0,0,0.14)]">
+      <div
+        className="flex items-center gap-2 px-3 pb-2 lg:px-4 lg:pt-4"
+        style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}
+      >
+        <button
+          type="button"
+          aria-label="Orqaga"
+          onClick={onClose}
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-go-ink"
+        >
+          <IconBack size={22} />
+        </button>
+        <div className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-[14px] bg-go-chip px-3">
+          <Dot c={target === 'to' ? 'r' : 'g'} />
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={target === 'to' ? 'Qayerga borasiz?' : 'Qayerdan olib ketamiz?'}
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[1rem] font-[600] text-go-ink outline-none"
+          />
+          {q && (
+            <button
+              type="button"
+              aria-label="Tozalash"
+              onClick={() => setQ('')}
+              className="cursor-pointer border-0 bg-transparent p-1 text-[1rem] text-go-hint"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 lg:px-5">
+        <PlaceRow icon="📍" title="Xaritadan tanlash" onClick={onMap} />
+        {target === 'from' && <PlaceRow icon="🎯" title="Mening joylashuvim" onClick={onGps} />}
+        {loading && (
+          <div className="mt-3 space-y-2">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-12 w-full rounded-[12px]" />
+            ))}
+          </div>
+        )}
+        {list.map((p) => (
+          <PlaceRow
+            key={`${p.lat},${p.lng},${p.address}`}
+            icon={searching ? '📌' : '🕘'}
+            title={p.address}
+            sub={p.sub}
+            end={fmtKm(distKm(here, [p.lat, p.lng]))}
+            onClick={() => onPick(p)}
+          />
+        ))}
+        {searching && !loading && !list.length && (
+          <p className="m-0 mt-4 text-center text-[0.875rem] text-go-muted">
+            Hech narsa topilmadi — «Xaritadan tanlash» orqali belgilang
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
   const qc = useQueryClient()
   const loc = useUserLocation()
@@ -585,7 +882,7 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
     lng: loc.lng ?? HOME[1],
   }
   const [to, setTo] = useState<Place | null>(null)
-  const [picking, setPicking] = useState<'from' | 'to' | null>(null)
+  const [mode, setMode] = useState<{ kind: 'map' | 'search'; target: Target } | null>(null)
   const [moving, setMoving] = useState(false)
   const [tariff, setTariff] = useState(ECONOMY)
   const [women, setWomen] = useState(false)
@@ -635,20 +932,13 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
       : []
   const chosen = tariffs.find((t) => t.code === tariff) || tariffs[0]
 
-  const onPick = (p: PickedPlace) => {
-    const place = { address: shortAddress(p.address), lat: p.lat, lng: p.lng }
-    if (picking === 'from') setFromSel(place)
-    else setTo(place)
+  const choose = (target: Target, p: Place) => {
+    if (target === 'from') setFromSel(p)
+    else setTo(p)
+    setMode(null)
   }
 
-  const gps = () => {
-    if (!navigator.geolocation) return message.error("Joylashuvni aniqlab bo'lmadi")
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => setFromSel({ address: '', lat: coords.latitude, lng: coords.longitude }),
-      () => message.error("Joylashuvni aniqlab bo'lmadi — xaritani surib belgilang"),
-      { timeout: 10000, enableHighAccuracy: true }
-    )
-  }
+  const gps = () => askGps(([lat, lng]) => setFromSel({ address: '', lat, lng }))
 
   const order = async () => {
     if (!to || !chosen || !from.address) return
@@ -672,17 +962,41 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
     }
   }
 
-  const picker = (
-    <LocationPicker
-      open={picking !== null}
-      onClose={() => setPicking(null)}
-      onPick={onPick}
-      initial={
-        picking === 'to' && to ? { lat: to.lat, lng: to.lng } : { lat: from.lat, lng: from.lng }
-      }
+  const fromText = from.address || 'Manzil aniqlanmoqda…'
+
+  // Xaritada belgi bilan tanlash — alohida oyna emas, shu xaritaning o'zi
+  if (mode?.kind === 'map') {
+    const t = mode.target
+    const start: Place = t === 'to' ? (to ?? { address: '', lat: from.lat, lng: from.lng }) : from
+    return (
+      <PinPicker
+        key={t}
+        target={t}
+        start={start}
+        onDone={(p) => choose(t, p)}
+        onBack={() => setMode(null)}
+        onSearch={() => setMode({ kind: 'search', target: t })}
+      />
+    )
+  }
+
+  const picker = mode?.kind === 'search' && (
+    <SearchPanel
+      target={mode.target}
+      here={[from.lat, from.lng]}
+      recent={recent}
+      onPick={(p) => {
+        if (mode.target === 'to') saveRecent(p)
+        choose(mode.target, p)
+      }}
+      onMap={() => setMode({ kind: 'map', target: mode.target })}
+      onGps={() => {
+        gps()
+        setMode(null)
+      }}
+      onClose={() => setMode(null)}
     />
   )
-  const fromText = from.address || 'Manzil aniqlanmoqda…'
 
   /* ── 1. Qayerga? ── */
   if (!to) {
@@ -716,7 +1030,7 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
             <b className="min-w-0 flex-1 truncate font-[600] text-go-ink">{fromText}</b>
             <button
               type="button"
-              onClick={() => setPicking('from')}
+              onClick={() => setMode({ kind: 'search', target: 'from' })}
               className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-[0.8125rem] font-[700] text-go-blue"
             >
               O&apos;zgartirish
@@ -724,7 +1038,7 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
           </div>
           <button
             type="button"
-            onClick={() => setPicking('to')}
+            onClick={() => setMode({ kind: 'search', target: 'to' })}
             className="flex w-full cursor-pointer items-center gap-3 rounded-[14px] border-0 bg-go-chip px-4 py-4 text-left"
           >
             <IconSearch size={20} />
@@ -756,7 +1070,7 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
             ))}
             <button
               type="button"
-              onClick={() => setPicking('to')}
+              onClick={() => setMode({ kind: 'map', target: 'to' })}
               className="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-0.5 py-3 text-left"
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-go-chip text-[1rem]">
@@ -800,8 +1114,8 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
         <RouteBox
           from={fromText}
           to={to.address}
-          onFrom={() => setPicking('from')}
-          onTo={() => setPicking('to')}
+          onFrom={() => setMode({ kind: 'map', target: 'from' })}
+          onTo={() => setMode({ kind: 'map', target: 'to' })}
         />
         {quote && (
           <p className="m-0 mt-2 px-0.5 text-[0.8125rem] text-go-muted">
