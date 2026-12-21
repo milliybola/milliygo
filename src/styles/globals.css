@@ -1712,3 +1712,89 @@ body {
     opacity: 0;
   }
 }
+
+/* Taksi: haydovchi qidirilmoqda — radar (TaxiPage, Yandex Placemark ichida) */
+.go-radar {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.go-radar > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+}
+.go-radar .ring,
+.go-radar .sweep {
+  width: 280px;
+  height: 280px;
+  margin: -140px 0 0 -140px;
+}
+.go-radar .ring {
+  border: 2px solid rgba(245, 180, 0, 0.9);
+  background: radial-gradient(circle, rgba(245, 180, 0, 0) 55%, rgba(245, 180, 0, 0.18) 100%);
+  opacity: 0;
+  transform: scale(0.06);
+  animation: go-radar-ring 2.7s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+}
+.go-radar .ring:nth-child(3) {
+  animation-delay: 0.9s;
+}
+.go-radar .ring:nth-child(4) {
+  animation-delay: 1.8s;
+}
+.go-radar .sweep {
+  background: conic-gradient(
+    from 0deg,
+    rgba(245, 180, 0, 0) 0deg,
+    rgba(245, 180, 0, 0) 280deg,
+    rgba(245, 180, 0, 0.42) 360deg
+  );
+  -webkit-mask: radial-gradient(circle, #000 0 69%, transparent 70%);
+  mask: radial-gradient(circle, #000 0 69%, transparent 70%);
+  animation: go-radar-spin 2.4s linear infinite;
+}
+@keyframes go-radar-ring {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes go-radar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.go-progress-run {
+  position: relative;
+  overflow: hidden;
+}
+.go-progress-run::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: translateX(-100%);
+  animation: go-progress-run 1.4s ease-in-out infinite;
+}
+@keyframes go-progress-run {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .go-radar > span,
+  .go-progress-run::after {
+    animation: none;
+  }
+  .go-radar .ring:nth-child(2) {
+    opacity: 0.5;
+    transform: scale(0.6);
+  }
+}

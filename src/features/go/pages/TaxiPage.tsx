@@ -1,6 +1,6 @@
 import { Circle, Map, Placemark, Polyline, useYMaps } from '@pbe/react-yandex-maps'
 import { message } from 'antd'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { LocationService } from '@/services/location-service'
 import {
@@ -203,6 +203,16 @@ function TaxiMap({
 }) {
   const [map, setMap] = useState<any>(null)
   const roadLine = useRoadLine(line?.a, line?.b)
+  const ymaps = useYMaps(['templateLayoutFactory'])
+  // Radar (haydovchi qidirilmoqda): olib ketish nuqtasidan to'lqinlar va aylanuvchi nur
+  const radarLayout = useMemo(
+    () =>
+      (ymaps as any)?.templateLayoutFactory?.createClass(
+        '<div class="go-radar"><span class="sweep"></span><span class="ring"></span>' +
+          '<span class="ring"></span><span class="ring"></span></div>'
+      ) || null,
+    [ymaps]
+  )
   const pickRef = useRef(pick)
   useEffect(() => {
     pickRef.current = pick
@@ -261,17 +271,27 @@ function TaxiMap({
         if (m && m !== map) setMap(m)
       }}
     >
-      {pulse && (
-        <Circle
-          geometry={[pulse, 260]}
-          options={{
-            fillColor: '#F5B40033',
-            strokeColor: '#F5B400',
-            strokeOpacity: 0.7,
-            strokeWidth: 2,
-          }}
-        />
-      )}
+      {pulse &&
+        (radarLayout ? (
+          <Placemark
+            geometry={pulse}
+            options={{
+              iconLayout: radarLayout,
+              iconShape: { type: 'Circle', coordinates: [0, 0], radius: 1 } as any,
+              zIndex: 1,
+            }}
+          />
+        ) : (
+          <Circle
+            geometry={[pulse, 260]}
+            options={{
+              fillColor: '#F5B40033',
+              strokeColor: '#F5B400',
+              strokeOpacity: 0.7,
+              strokeWidth: 2,
+            }}
+          />
+        ))}
       {line && roadLine && (
         <Polyline
           geometry={roadLine}
@@ -1406,21 +1426,87 @@ function RideView({ initial, onNew }: { initial: RideOrder; onNew: () => void })
   if (o.status === 'SEARCHING') {
     const started = o.search ? new Date(o.search.started_at).getTime() : Date.now()
     const total = o.search?.timeout_sec || 180
-    const pct = Math.min(100, ((Date.now() - started) / 1000 / total) * 100)
+    const secs = Math.max(0, Math.floor((Date.now() - started) / 1000))
+    const pct = Math.max(4, Math.min(100, (secs / total) * 100))
+    const stage =
+      secs < 25
+        ? 'Eng yaqin haydovchilarga yubordik'
+        : secs < 70
+          ? 'Qidiruv radiusini kengaytiryapmiz…'
+          : "Haydovchilar ko'rib chiqyapti — biroz sabr qiling"
     body = (
       <>
-        <Title>Haydovchi qidirilmoqda…</Title>
-        <div className="mt-3 h-1.5 overflow-hidden rounded bg-go-chip">
-          <div className="h-full rounded bg-go-gold transition-all" style={{ width: `${pct}%` }} />
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="m-0 text-[1.375rem] font-[900] tracking-[-0.3px] text-go-ink">
+              Haydovchi qidirilmoqda
+            </h2>
+            <p className="m-0 mt-1 text-[0.875rem] text-go-muted">{stage}</p>
+          </div>
+          <span className="mt-0.5 shrink-0 rounded-full bg-go-chip px-3 py-1.5 text-[0.875rem] font-[800] tabular-nums text-go-ink">
+            {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+          </span>
         </div>
-        <p className="m-0 mt-2 text-[0.8125rem] text-go-muted">
-          {o.tariff?.name || 'Oddiy'}
-          {o.women_only ? ' · ayol haydovchi' : ''} · yaqin haydovchilarga yuborildi
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-go-chip">
+          <div
+            className="go-progress-run h-full rounded-full bg-go-gold transition-[width] duration-1000"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+
+        <div className="mt-4 flex items-center gap-3 rounded-[16px] bg-go-chip px-3 py-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={tariffImage(o.tariff?.code || ECONOMY)}
+            alt=""
+            className="h-[40px] w-[64px] shrink-0 object-contain mix-blend-multiply"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9375rem] font-[800] text-go-ink">
+              {o.tariff?.name || 'Oddiy'}
+            </span>
+            <span className="block text-[0.8125rem] text-go-muted">
+              💵 Naqd{o.women_only ? ' · 👩 ayol haydovchi' : ''}
+            </span>
+          </span>
+          <b className="shrink-0 text-[1.0625rem] font-[900] text-go-ink">{fmtSum(o.price)}</b>
+        </div>
+
+        <div className="mt-3 px-1">
+          <div className="flex gap-3">
+            <span className="flex w-2.5 flex-col items-center pt-[5px]">
+              <Dot c="g" />
+              <span className="my-1 w-px flex-1 bg-go-line2" />
+            </span>
+            <span className="min-w-0 flex-1 pb-3">
+              <span className="block text-[0.6875rem] font-[600] text-go-hint">Qayerdan</span>
+              <span className="line-clamp-2 text-[0.9375rem] font-[600] text-go-ink">
+                {o.from.address}
+              </span>
+            </span>
+          </div>
+          <div className="flex gap-3">
+            <span className="w-2.5 pt-[5px]">
+              <Dot c="r" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[0.6875rem] font-[600] text-go-hint">Qayerga</span>
+              <span className="line-clamp-2 text-[0.9375rem] font-[600] text-go-ink">
+                {o.to.address}
+              </span>
+            </span>
+          </div>
+        </div>
+        {o.comment && (
+          <p className="m-0 mt-2.5 rounded-[10px] bg-go-chip px-3 py-2 text-[0.8125rem] text-go-muted">
+            💬 {o.comment}
+          </p>
+        )}
+
+        <p className="m-0 mt-3 text-center text-[0.75rem] text-go-hint">
+          Odatda 1–3 daqiqa ichida topiladi. Topilishi bilan shu yerda ko&apos;rasiz.
         </p>
-        <div className="mt-3.5">
-          <RouteBox from={o.from.address} to={o.to.address} right={fmtSum(o.price)} />
-        </div>
-        <Button block variant="ghost" className="mt-3" loading={busy} onClick={cancel}>
+        <Button block variant="ghost" className="mt-2.5" loading={busy} onClick={cancel}>
           Bekor qilish
         </Button>
       </>
