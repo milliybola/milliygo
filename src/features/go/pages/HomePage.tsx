@@ -288,6 +288,7 @@ export default function HomePage() {
   // Taksi: bo'lim ochilmaguncha faqat admin hisobida («Sinov» belgisi bilan)
   const rides = useRidesConfig().data
   const taxiOn = rides?.taxi_enabled === true
+  const intercityOn = rides?.intercity_enabled === true
   const { neighborhoods } = useNeighborhoods()
   const partnersQ = usePartners()
   const bannersQ = useBanners()
@@ -386,13 +387,21 @@ export default function HomePage() {
           </div>
         )}
         {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
-        {!outsideArea && (marketOn || weddingCars.length > 0 || taxiOn) && (
+        {!outsideArea && (marketOn || weddingCars.length > 0 || taxiOn || intercityOn) && (
           <div className="mt-4 flex gap-4 lg:mt-5 lg:gap-6">
             {taxiOn && !outsideArea && (
               <ServiceIcon
                 href="/taksi/"
                 title="Taksi"
                 image="/go/svc_taxi.webp"
+                badge={rides?.is_preview ? 'Sinov' : 'Yangi'}
+              />
+            )}
+            {intercityOn && (
+              <ServiceIcon
+                href="/shaharlararo/"
+                title="Shaharlararo"
+                image="/go/svc_intercity.webp"
                 badge={rides?.is_preview ? 'Sinov' : 'Yangi'}
               />
             )}

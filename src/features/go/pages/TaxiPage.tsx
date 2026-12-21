@@ -71,7 +71,7 @@ function distKm(a: LatLng, b: LatLng) {
   return 12742 * Math.asin(Math.sqrt(h))
 }
 
-const fmtKm = (v: number) => `${v.toFixed(1).replace('.', ',')} km`
+export const fmtKm = (v: number) => `${v.toFixed(1).replace('.', ',')} km`
 
 /** «Oʻzbekiston, Jizzax viloyati, G'allaorol, Mustaqillik ko'chasi, 14» → «Mustaqillik ko'chasi, 14» */
 function shortAddress(a: string) {
@@ -184,7 +184,7 @@ const MAP_OPTIONS = {
   avoidFractionalZoom: false, // qidiruvda kamera silliq uzoqlashishi uchun
 } as any
 
-function TaxiMap({
+export function TaxiMap({
   insetLeft,
   pick,
   from,
@@ -367,7 +367,7 @@ function leavePage() {
   else window.location.href = '/'
 }
 
-function RoundBtn({
+export function RoundBtn({
   label,
   onClick,
   children,
@@ -398,17 +398,19 @@ function PreviewBadge() {
   )
 }
 
-function Screen({
+export function Screen({
   map,
   overlay,
   onBack = leavePage,
   right,
+  title = 'Taksi',
   children,
 }: {
   map: (insetLeft: number) => ReactNode
   overlay?: ReactNode
   onBack?: () => void
   right?: ReactNode
+  title?: string
   children: ReactNode
 }) {
   const desktop = useDesktop()
@@ -438,7 +440,7 @@ function Screen({
           <IconBack size={22} />
         </RoundBtn>
         <span className="rounded-full bg-white px-4 py-2.5 text-[0.9375rem] font-[800] text-go-ink shadow-[0_2px_10px_rgba(0,0,0,0.15)]">
-          Taksi
+          {title}
           <PreviewBadge />
         </span>
         {right && <span className="ml-auto">{right}</span>}
@@ -456,7 +458,7 @@ function Screen({
             <IconBack size={20} />
           </RoundBtn>
           <h1 className="m-0 text-[1.5rem] font-[900] tracking-[-0.5px] text-go-ink">
-            Taksi
+            {title}
             <PreviewBadge />
           </h1>
           {right && <span className="ml-auto">{right}</span>}
@@ -469,7 +471,7 @@ function Screen({
 
 /* ───────────────────────── Kichik bo'laklar ───────────────────────── */
 
-const Dot = ({ c }: { c: 'g' | 'r' }) => (
+export const Dot = ({ c }: { c: 'g' | 'r' }) => (
   <span
     className={cx('h-2.5 w-2.5 shrink-0 rounded-full', c === 'g' ? 'bg-go-bright' : 'bg-go-red')}
   />
@@ -537,7 +539,7 @@ function RouteBox({
   )
 }
 
-function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
     <>
       <h2 className="m-0 text-[1.375rem] font-[900] tracking-[-0.3px] text-go-ink">{children}</h2>

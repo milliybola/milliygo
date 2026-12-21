@@ -72,8 +72,8 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
 
   if (NO_LAYOUT.some((p) => pathname.includes(p))) return <>{children}</>
 
-  // Taksi: o'z sarlavhasi va pastki «chaqirish» paneli bor — telefonda sayt sarlavhasi/menyusi yo'q
-  if (pathname === '/taksi' || pathname.startsWith('/taksi/'))
+  // Taksi va Shaharlararo: o'z sarlavhasi va pastki paneli bor — telefonda sayt sarlavhasi/menyusi yo'q
+  if (['/taksi', '/shaharlararo'].some((p) => pathname === p || pathname.startsWith(`${p}/`)))
     return (
       <div className="flex h-[100dvh] flex-col overflow-hidden bg-white">
         <GoHeader hideOnMobile />

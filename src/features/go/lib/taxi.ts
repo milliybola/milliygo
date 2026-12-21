@@ -9,10 +9,35 @@ import { API_BASE } from './utils'
  * Bo'lim yopiq paytda faqat platforma administratori ko'radi (`is_preview`).
  */
 
+export interface RideCity {
+  id: number
+  name: string
+  region: string
+  lat: number
+  lng: number
+  is_home: boolean
+}
+
+export interface RideRoute {
+  id: number
+  city_a: number
+  city_b: number
+  distance_km: number
+  duration_min: number
+  seat_price_min: number
+  seat_price_max: number
+  seat_price_recommended: number
+}
+
 export interface RidesConfig {
   taxi_enabled: boolean
+  intercity_enabled?: boolean
+  parcel_enabled?: boolean
   is_preview: boolean
   sos_phone: string
+  home_city?: RideCity | null
+  cities?: RideCity[]
+  routes?: RideRoute[]
 }
 
 export interface RidePlace {
@@ -172,6 +197,105 @@ export const rateRide = (uuid: string, rating: number) =>
   call<RideOrder>('post', `/rides/orders/${uuid}/rate/`, { rating })
 export const sosRide = (uuid: string) =>
   call<{ sent: boolean; sos_phone: string }>('post', `/rides/orders/${uuid}/sos/`, {})
+
+/* ───────────── Shaharlararo (`/rides/trips/`, `/rides/bookings/`, `/rides/requests/`) ───────────── */
+
+export type Luggage = 'NONE' | 'SMALL' | 'LARGE'
+
+export interface IntercityTrip {
+  uuid: string
+  status: string
+  from_city: { id: number; name: string }
+  to_city: { id: number; name: string }
+  departure_at: string
+  arrival_at: string | null
+  duration_min: number | null
+  seats_total: number
+  seats_free: number
+  seat_price: number
+  whole_car_price: number
+  has_ac: boolean
+  instant_booking: boolean
+  note: string
+  driver: {
+    name: string
+    car_model: string
+    car_color: string
+    car_year: number | null
+    rating: number
+    rating_count: number
+    trips_count: number
+  }
+  taken_labels?: string[]
+}
+
+export interface IntercityBooking {
+  uuid: string
+  status: 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW' | string
+  status_label: string
+  trip: IntercityTrip
+  seats: number
+  seat_labels: string[]
+  whole_car: boolean
+  luggage: Luggage
+  pickup_address: string
+  drop_address: string
+  comment: string
+  price: number
+  confirm_deadline: string | null
+  driver_phone: string | null
+  plate: string | null
+  can_cancel: boolean
+  can_rate: boolean
+  rating: number | null
+  cancel_reason: string
+  sos_phone: string
+}
+
+/** O'rindiqlar tartibi backend bilan bir xil (apps/rides/intercity.py SEAT_LABELS) */
+export const SEAT_LABELS = [
+  'FRONT',
+  'BACK_LEFT',
+  'BACK_MIDDLE',
+  'BACK_RIGHT',
+  'THIRD_LEFT',
+  'THIRD_MIDDLE',
+  'THIRD_RIGHT',
+  'FRONT_MIDDLE',
+]
+
+export const fetchTrips = (from: number, to: number, date: string, seats: number) =>
+  call<IntercityTrip[]>('get', `/rides/trips/?from=${from}&to=${to}&date=${date}&seats=${seats}`)
+export const fetchTrip = (uuid: string) => call<IntercityTrip>('get', `/rides/trips/${uuid}/`)
+export const fetchBookings = () => call<IntercityBooking[]>('get', '/rides/bookings/')
+export const fetchBooking = (uuid: string) =>
+  call<IntercityBooking>('get', `/rides/bookings/${uuid}/`)
+export const createBooking = (body: {
+  trip: string
+  seats: number
+  seat_labels?: string[]
+  whole_car: boolean
+  luggage: Luggage
+  pickup_address: string
+  drop_address: string
+  comment?: string
+}) => call<IntercityBooking>('post', '/rides/bookings/', body)
+export const cancelBooking = (uuid: string, reason = '') =>
+  call<IntercityBooking>('post', `/rides/bookings/${uuid}/cancel/`, { reason })
+export const rateBooking = (uuid: string, rating: number) =>
+  call<IntercityBooking>('post', `/rides/bookings/${uuid}/rate/`, { rating })
+export const createTripRequest = (body: {
+  from_city: number
+  to_city: number
+  window_from: string
+  window_until: string
+  seats: number
+  luggage: Luggage
+  price: number
+  comment?: string
+  pickup_address?: string
+  drop_address?: string
+}) => call<RideOrder>('post', '/rides/requests/', body)
 
 /** Bosh sahifa ikonkasi uchun: bo'lim ochiqmi (admin uchun — sinov rejimi) */
 export function useRidesConfig() {
