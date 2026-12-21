@@ -208,8 +208,8 @@ function TaxiMap({
   const radarLayout = useMemo(
     () =>
       (ymaps as any)?.templateLayoutFactory?.createClass(
-        '<div class="go-radar"><span class="sweep"></span><span class="ring"></span>' +
-          '<span class="ring"></span><span class="ring"></span></div>'
+        '<div class="go-radar"><span class="ring"></span>' +
+          '<span class="ring"></span><span class="ring"></span><span class="dot"></span></div>'
       ) || null,
     [ymaps]
   )

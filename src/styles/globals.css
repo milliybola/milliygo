@@ -1713,7 +1713,7 @@ body {
   }
 }
 
-/* Taksi: haydovchi qidirilmoqda — radar (TaxiPage, Yandex Placemark ichida) */
+/* Taksi: haydovchi qidirilmoqda — radar to'lqinlari (TaxiPage, Yandex Placemark ichida) */
 .go-radar {
   position: relative;
   width: 0;
@@ -1724,51 +1724,51 @@ body {
   position: absolute;
   left: 0;
   top: 0;
+  box-sizing: border-box;
   border-radius: 50%;
 }
-.go-radar .ring,
-.go-radar .sweep {
-  width: 280px;
-  height: 280px;
-  margin: -140px 0 0 -140px;
-}
 .go-radar .ring {
-  border: 2px solid rgba(245, 180, 0, 0.9);
-  background: radial-gradient(circle, rgba(245, 180, 0, 0) 55%, rgba(245, 180, 0, 0.18) 100%);
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  border: 3px solid rgba(245, 180, 0, 0.95);
+  background: rgba(245, 180, 0, 0.16);
   opacity: 0;
-  transform: scale(0.06);
-  animation: go-radar-ring 2.7s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+  transform: scale(0.08);
+  animation: go-radar-ring 2.4s cubic-bezier(0.15, 0.55, 0.35, 1) infinite;
+}
+.go-radar .ring:nth-child(2) {
+  animation-delay: 0.8s;
 }
 .go-radar .ring:nth-child(3) {
-  animation-delay: 0.9s;
+  animation-delay: 1.6s;
 }
-.go-radar .ring:nth-child(4) {
-  animation-delay: 1.8s;
-}
-.go-radar .sweep {
-  background: conic-gradient(
-    from 0deg,
-    rgba(245, 180, 0, 0) 0deg,
-    rgba(245, 180, 0, 0) 280deg,
-    rgba(245, 180, 0, 0.42) 360deg
-  );
-  -webkit-mask: radial-gradient(circle, #000 0 69%, transparent 70%);
-  mask: radial-gradient(circle, #000 0 69%, transparent 70%);
-  animation: go-radar-spin 2.4s linear infinite;
+.go-radar .dot {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  background: rgba(245, 180, 0, 0.35);
+  animation: go-radar-dot 1.2s ease-in-out infinite alternate;
 }
 @keyframes go-radar-ring {
   0% {
-    opacity: 0.95;
-    transform: scale(0.06);
+    opacity: 1;
+    transform: scale(0.08);
+  }
+  70% {
+    opacity: 0.35;
   }
   100% {
     opacity: 0;
     transform: scale(1);
   }
 }
-@keyframes go-radar-spin {
+@keyframes go-radar-dot {
+  from {
+    transform: scale(0.7);
+  }
   to {
-    transform: rotate(360deg);
+    transform: scale(1.1);
   }
 }
 .go-progress-run {
