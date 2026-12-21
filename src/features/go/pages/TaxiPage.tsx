@@ -3,7 +3,13 @@ import { message } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { LocationService } from '@/services/location-service'
-import { reverseGeocode } from '../lib/geocode'
+import {
+  preciseAddress,
+  resolveHit,
+  reverseGeocode,
+  suggestPlaces,
+  type SuggestHit,
+} from '../lib/geocode'
 import { useHydrated, useSession, useUserLocation } from '../lib/session'
 import {
   FINAL_STATUSES,
@@ -75,6 +81,13 @@ function shortAddress(a: string) {
     .filter(Boolean)
   const rest = parts.filter((p) => !/o[ʻ'`‘’]?zbekiston|viloyat|tuman/i.test(p))
   return (rest.length > 2 ? rest.slice(-2) : rest).join(', ') || a
+}
+
+/** Nuqta nomi: aniq manzil (uy, mashhur joy yonida, ko'cha) bo'lmasa — Yandex/OSM qisqartmasi */
+async function placeName(lat: number, lng: number, ymaps?: any) {
+  return (
+    (await preciseAddress(lat, lng, ymaps)) || shortAddress(await reverseGeocode(lat, lng, ymaps))
+  )
 }
 
 /* ─────────── Oxirgi joylar: taksi safarlari + manzil tanlash tarixi (brauzerda) ─────────── */
@@ -616,8 +629,8 @@ function PinPicker({
     if (addr) return
     let live = true
     const t = setTimeout(() => {
-      reverseGeocode(pos[0], pos[1], ymaps).then((a) => {
-        if (live) setAddr(shortAddress(a))
+      placeName(pos[0], pos[1], ymaps).then((a) => {
+        if (live) setAddr(a)
       })
     }, 250)
     return () => {
@@ -746,7 +759,11 @@ function SearchPanel({
 }) {
   const ymaps = useYMaps(['geocode'])
   const [q, setQ] = useState('')
-  const [found, setFound] = useState<{ term: string; list: Place[] } | null>(null)
+  const [found, setFound] = useState<{
+    term: string
+    list: Place[]
+    hints: SuggestHit[]
+  } | null>(null)
   const term = q.trim()
 
   useEffect(() => {
@@ -754,6 +771,7 @@ function SearchPanel({
     let live = true
     const t = setTimeout(async () => {
       let list: Place[] = []
+      const hintsP = suggestPlaces(term, here)
       try {
         const r = await LocationService.getPopularLocations({ search: term })
         list = (r?.data?.locations || [])
@@ -767,7 +785,8 @@ function SearchPanel({
       } catch {
         /* Yandex'ga o'tamiz */
       }
-      if (!list.length && ymaps?.geocode) {
+      const hints = await hintsP
+      if (!list.length && !hints.length && ymaps?.geocode) {
         try {
           const g: any = await ymaps.geocode(term, {
             results: 6,
@@ -789,13 +808,13 @@ function SearchPanel({
           /* topilmadi */
         }
       }
-      if (live) setFound({ term, list: list.filter(validPlace) })
+      if (live) setFound({ term, list: list.filter(validPlace), hints })
     }, 300)
     return () => {
       live = false
       clearTimeout(t)
     }
-  }, [term, ymaps])
+  }, [term, ymaps]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const searching = term.length >= 2
   const loading = searching && found?.term !== term
@@ -804,6 +823,14 @@ function SearchPanel({
       ? found.list
       : []
     : recent.filter((p) => distKm(here, [p.lat, p.lng]) > 0.15).slice(0, 6)
+  const hints = (searching && found?.term === term ? found.hints : []).filter(
+    (h) => !list.some((p) => p.address === h.address)
+  )
+  const pickHint = async (h: SuggestHit) => {
+    const c = await resolveHit(h, ymaps)
+    if (!c) return message.error("Bu joyni xaritada topib bo'lmadi — xaritadan belgilang")
+    onPick({ address: h.address, sub: h.sub, lat: c[0], lng: c[1] })
+  }
 
   return (
     <div className="absolute inset-0 z-[30] flex flex-col bg-white lg:bottom-4 lg:left-4 lg:right-auto lg:top-4 lg:w-[400px] lg:rounded-[20px] lg:shadow-[0_6px_28px_rgba(0,0,0,0.14)]">
@@ -861,7 +888,16 @@ function SearchPanel({
             onClick={() => onPick(p)}
           />
         ))}
-        {searching && !loading && !list.length && (
+        {hints.map((h) => (
+          <PlaceRow
+            key={h.uri}
+            icon="📌"
+            title={h.address}
+            sub={h.sub}
+            onClick={() => pickHint(h)}
+          />
+        ))}
+        {searching && !loading && !list.length && !hints.length && (
           <p className="m-0 mt-4 text-center text-[0.875rem] text-go-muted">
             Hech narsa topilmadi — «Xaritadan tanlash» orqali belgilang
           </p>
@@ -897,8 +933,8 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
     if (!needAddr) return
     let live = true
     const t = setTimeout(() => {
-      reverseGeocode(from.lat, from.lng, ymaps).then((a) => {
-        if (live) setFromSel({ address: shortAddress(a), lat: from.lat, lng: from.lng })
+      placeName(from.lat, from.lng, ymaps).then((a) => {
+        if (live) setFromSel({ address: a, lat: from.lat, lng: from.lng })
       })
     }, 250)
     return () => {
@@ -1113,7 +1149,11 @@ function OrderView({ onCreated }: { onCreated: (o: RideOrder) => void }) {
       >
         <RouteBox
           from={fromText}
-          to={to.address}
+          to={
+            to.address === from.address
+              ? `${to.address} · ${fmtKm(distKm([from.lat, from.lng], [to.lat, to.lng]))} nariroqda`
+              : to.address
+          }
           onFrom={() => setMode({ kind: 'map', target: 'from' })}
           onTo={() => setMode({ kind: 'map', target: 'to' })}
         />
