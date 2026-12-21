@@ -181,6 +181,7 @@ const MAP_OPTIONS = {
   maxZoom: 18,
   autoFitToViewport: 'always',
   yandexMapDisablePoiInteractivity: true,
+  avoidFractionalZoom: false, // qidiruvda kamera silliq uzoqlashishi uchun
 } as any
 
 function TaxiMap({
@@ -191,6 +192,7 @@ function TaxiMap({
   car,
   line,
   pulse,
+  searchSince,
 }: {
   insetLeft: number
   /** Olib ketish joyini tanlash: markazdagi belgi, xarita surilganda joy yangilanadi */
@@ -200,6 +202,8 @@ function TaxiMap({
   car?: LatLng | null
   line?: { a: LatLng; b: LatLng; dashed?: boolean } | null
   pulse?: LatLng | null
+  /** Qidiruv boshlangan vaqt (ms): kamera sekin uzoqlashadi — radius kengayotgani ko'rinadi */
+  searchSince?: number | null
 }) {
   const [map, setMap] = useState<any>(null)
   const roadLine = useRoadLine(line?.a, line?.b)
@@ -260,6 +264,18 @@ function TaxiMap({
       { checkZoomRange: true, zoomMargin: [80, 48, 48, 48 + insetLeft], duration: 250 }
     )
   }, [map, picking, key, insetLeft]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Haydovchi qidirilmoqda: Yandex Go'dagidek kamera sekin uzoqlashadi (16 → 13, har 30 s da 1 daraja)
+  useEffect(() => {
+    if (!map || !pulse || searchSince == null || !Number.isFinite(searchSince)) return
+    const step = () => {
+      const sec = Math.max(0, (Date.now() - searchSince) / 1000)
+      map.setCenter(pulse, Math.max(13, 16 - sec / 30), { duration: 2400 })
+    }
+    step()
+    const t = setInterval(step, 2500)
+    return () => clearInterval(t)
+  }, [map, pulse?.[0], pulse?.[1], searchSince]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Map
@@ -1414,7 +1430,16 @@ function RideView({ initial, onNew }: { initial: RideOrder; onNew: () => void })
     !!d && (o.status === 'ACCEPTED' || o.status === 'ARRIVED' || o.status === 'IN_PROGRESS')
 
   let mapProps: Omit<Parameters<typeof TaxiMap>[0], 'insetLeft'>
-  if (o.status === 'SEARCHING') mapProps = { from, pulse: from }
+  if (o.status === 'SEARCHING')
+    mapProps = {
+      from,
+      pulse: from,
+      searchSince: o.search
+        ? Date.parse(o.search.started_at)
+        : o.created_at
+          ? Date.parse(o.created_at)
+          : null,
+    }
   else if (o.status === 'ACCEPTED')
     mapProps = { from, car, line: car && from ? { a: car, b: from, dashed: true } : null }
   else if (o.status === 'ARRIVED') mapProps = { from, car }
