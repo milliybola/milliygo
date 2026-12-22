@@ -7,6 +7,7 @@ import GoFooter from '@/features/go/layout/GoFooter'
 import GoHeader from '@/features/go/layout/GoHeader'
 import AssistantWidget from '@/features/go/assistant/AssistantWidget'
 import { useTelegram } from '@/hooks/useTelegram'
+import OrdersPauseBanner from '@/features/go/components/OrdersPauseBanner'
 
 const NO_LAYOUT = ['login', 'get-token-my-id', 'register-guide', 'register-contractor']
 
@@ -110,6 +111,7 @@ const CLayout: FC<{ children: ReactNode }> = ({ children }) => {
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <GoHeader hideOnMobile={isDetail} />
+      <OrdersPauseBanner />
       <main
         className={
           pathname === '/' ||

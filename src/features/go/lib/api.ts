@@ -241,6 +241,15 @@ export interface CreateOrderPayload {
   )[]
 }
 
+/** Superadmin buyurtmalarni vaqtincha to'xtatgan bo'lsa (sovuq, yoqilg'i tanqisligi) — mijozga matn */
+export type OrdersPause = { paused: boolean; message: string }
+
+export async function fetchOrdersPause(): Promise<OrdersPause> {
+  const res = await anonymous.get('/platform/config/')
+  const p = res.data?.orders_pause
+  return { paused: p?.paused === true, message: String(p?.message || '') }
+}
+
 export async function createOrder(
   payload: CreateOrderPayload,
   idempotencyKey?: string

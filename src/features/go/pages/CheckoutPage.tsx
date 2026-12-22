@@ -44,6 +44,7 @@ import {
   IconWalk,
 } from '../ui/icons'
 import InlineLogin from '../components/InlineLogin'
+import { useOrdersPause } from '../components/OrdersPauseBanner'
 import { BackButton, Button, EmptyState, Page, Sheet } from '../ui/primitives'
 
 export const LAST_ORDER_KEY = 'go_last_order'
@@ -60,6 +61,7 @@ export function openInMaps(lat: number, lng: number, label?: string) {
 export default function CheckoutPage() {
   const router = useRouter()
   const qc = useQueryClient()
+  const ordersPause = useOrdersPause()
   const hydrated = useHydrated()
   const partnerId = useQueryParam('partner')
   const cart = useCart((s) => (partnerId ? s.carts[partnerId] : undefined))
@@ -167,6 +169,10 @@ export default function CheckoutPage() {
   }
 
   const place = async () => {
+    if (ordersPause) {
+      message.info(ordersPause.message)
+      return
+    }
     if (missing.length) {
       message.warning(missing[0])
       return
@@ -657,7 +663,12 @@ export default function CheckoutPage() {
             <span className="text-[1.0625rem] font-[700] text-[#6B7280]">Jami to&apos;lov</span>
             <span className="ml-auto text-[1.5rem] font-[900] text-go-green">{som(total)}</span>
           </div>
-          {missing.length > 0 ? (
+          {ordersPause ? (
+            <div className="mb-2.5 mt-1 flex items-start gap-1.5 text-[0.8125rem] font-[600] text-[#92400E]">
+              <IconInfo size={16} className="mt-px shrink-0 text-[#D97706]" />
+              <span className="line-clamp-3">{ordersPause.message}</span>
+            </div>
+          ) : missing.length > 0 ? (
             <div className="mb-2.5 mt-1 flex items-start gap-1.5 text-[0.8125rem] font-[600] text-[#92400E]">
               <IconInfo size={16} className="mt-px shrink-0 text-[#D97706]" />
               <span className="line-clamp-2">{missing.join(' · ')}</span>
@@ -668,10 +679,10 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={place}
-            disabled={loading}
+            disabled={loading || !!ordersPause}
             className={cx(
               'flex h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-[18px] border-0 text-[1.0625rem] font-[800] text-white',
-              missing.length ? 'bg-[#B8BEC6]' : 'bg-go-green',
+              missing.length || ordersPause ? 'bg-[#B8BEC6]' : 'bg-go-green',
               loading && 'opacity-70'
             )}
           >
