@@ -14,6 +14,7 @@ import { LocationCard } from '../layout/GoHeader'
 import { SUPPORT_TELEGRAM } from '../layout/GoFooter'
 import { useBanners, useOrders, usePartners } from '../lib/queries'
 import { useMarketEnabled, useUi, useUserLocation } from '../lib/session'
+import { useAtms } from '../lib/atms'
 import { useMasters } from '../lib/masters'
 import { useRidesConfig } from '../lib/taxi'
 import { useWeddingCars } from '../lib/wedding'
@@ -289,6 +290,8 @@ export default function HomePage() {
   const weddingCars = useWeddingCars().data?.cars || []
   // Ustalar: xuddi shunday — bo'lim ochilmaguncha ro'yxat bo'sh (admin hisobida keladi)
   const mastersOn = (useMasters().data?.masters.length || 0) > 0
+  // Bankomatlar: kamida bitta faol bankomat bo'lsa ko'rinadi
+  const atmsOn = (useAtms().data?.atms.length || 0) > 0
   // Taksi: bo'lim ochilmaguncha faqat admin hisobida («Sinov» belgisi bilan)
   const rides = useRidesConfig().data
   const taxiOn = rides?.taxi_enabled === true
@@ -392,7 +395,7 @@ export default function HomePage() {
         )}
         {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
         {!outsideArea &&
-          (marketOn || weddingCars.length > 0 || mastersOn || taxiOn || intercityOn) && (
+          (marketOn || weddingCars.length > 0 || mastersOn || atmsOn || taxiOn || intercityOn) && (
             <div className="no-scrollbar -mx-4 mt-2 flex gap-4 overflow-x-auto px-4 pb-1 pt-2 lg:mx-0 lg:mt-3 lg:gap-6 lg:px-0">
               {taxiOn && !outsideArea && (
                 <ServiceIcon
@@ -431,6 +434,14 @@ export default function HomePage() {
                   href="/ustalar/"
                   title="Ustalar"
                   image="/go/svc_masters.webp"
+                  badge="Yangi"
+                />
+              )}
+              {atmsOn && (
+                <ServiceIcon
+                  href="/bankomatlar/"
+                  title="Bankomatlar"
+                  image="/go/svc_atms.webp"
                   badge="Yangi"
                 />
               )}
