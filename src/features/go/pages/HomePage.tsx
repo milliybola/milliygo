@@ -9,6 +9,7 @@ import PartnerFilterBar, { usePartnerFilters } from '../components/PartnerFilter
 import PartnerCard, { sortPartners } from '../components/PartnerCard'
 import PromoCarousel from '../components/PromoCarousel'
 import RateCourierPrompt from '../components/RateCourierPrompt'
+import WeatherStrip from '../components/WeatherStrip'
 import { LocationCard } from '../layout/GoHeader'
 import { SUPPORT_TELEGRAM } from '../layout/GoFooter'
 import { useBanners, useOrders, usePartners } from '../lib/queries'
@@ -423,6 +424,8 @@ export default function HomePage() {
             )}
           </div>
         )}
+        {/* Ob-havo — faqat G'allaorol, shu sabab hududdan tashqarida chiqmaydi */}
+        {!outsideArea && <WeatherStrip className="mt-4" />}
         {active.length > 0 && (
           <div className="mt-3">
             <ActiveOrdersStrip orders={active} />
