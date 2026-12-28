@@ -14,6 +14,7 @@ import { LocationCard } from '../layout/GoHeader'
 import { SUPPORT_TELEGRAM } from '../layout/GoFooter'
 import { useBanners, useOrders, usePartners } from '../lib/queries'
 import { useMarketEnabled, useUi, useUserLocation } from '../lib/session'
+import { useMasters } from '../lib/masters'
 import { useRidesConfig } from '../lib/taxi'
 import { useWeddingCars } from '../lib/wedding'
 import type { Partner } from '../lib/types'
@@ -106,7 +107,7 @@ function ServiceIcon({
   return (
     <Link
       href={href}
-      className="group flex w-[76px] flex-col items-center no-underline lg:w-[92px]"
+      className="group flex w-[76px] shrink-0 flex-col items-center no-underline lg:w-[92px]"
     >
       <span className="relative block">
         <span className="block h-[68px] w-[68px] overflow-hidden rounded-[20px] shadow-[0_2px_10px_rgba(0,0,0,0.06)] lg:h-[84px] lg:w-[84px] lg:rounded-[24px]">
@@ -286,6 +287,8 @@ export default function HomePage() {
   const marketOn = useMarketEnabled()
   // To'y mashinalari: bo'lim ochilmagan bo'lsa server bo'sh ro'yxat beradi — karta chiqmaydi
   const weddingCars = useWeddingCars().data?.cars || []
+  // Ustalar: xuddi shunday — bo'lim ochilmaguncha ro'yxat bo'sh (admin hisobida keladi)
+  const mastersOn = (useMasters().data?.masters.length || 0) > 0
   // Taksi: bo'lim ochilmaguncha faqat admin hisobida («Sinov» belgisi bilan)
   const rides = useRidesConfig().data
   const taxiOn = rides?.taxi_enabled === true
@@ -388,42 +391,51 @@ export default function HomePage() {
           </div>
         )}
         {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
-        {!outsideArea && (marketOn || weddingCars.length > 0 || taxiOn || intercityOn) && (
-          <div className="mt-4 flex gap-4 lg:mt-5 lg:gap-6">
-            {taxiOn && !outsideArea && (
-              <ServiceIcon
-                href="/taksi/"
-                title="Taksi"
-                image="/go/svc_taxi.webp"
-                badge={rides?.is_preview ? 'Sinov' : 'Yangi'}
-              />
-            )}
-            {intercityOn && (
-              <ServiceIcon
-                href="/shaharlararo/"
-                title="Shaharlararo"
-                image="/go/svc_intercity.webp"
-                badge={rides?.is_preview ? 'Sinov' : 'Yangi'}
-              />
-            )}
-            {marketOn && (
-              <ServiceIcon
-                href="/market/"
-                title="MilliyMarket"
-                image="/go/svc_market.webp"
-                badge="Yangi"
-              />
-            )}
-            {weddingCars.length > 0 && (
-              <ServiceIcon
-                href="/toy-mashinalari/"
-                title="To'y mashinalari"
-                image="/go/svc_wedding.webp"
-                badge="Yangi"
-              />
-            )}
-          </div>
-        )}
+        {!outsideArea &&
+          (marketOn || weddingCars.length > 0 || mastersOn || taxiOn || intercityOn) && (
+            <div className="no-scrollbar -mx-4 mt-2 flex gap-4 overflow-x-auto px-4 pb-1 pt-2 lg:mx-0 lg:mt-3 lg:gap-6 lg:px-0">
+              {taxiOn && !outsideArea && (
+                <ServiceIcon
+                  href="/taksi/"
+                  title="Taksi"
+                  image="/go/svc_taxi.webp"
+                  badge={rides?.is_preview ? 'Sinov' : 'Yangi'}
+                />
+              )}
+              {intercityOn && (
+                <ServiceIcon
+                  href="/shaharlararo/"
+                  title="Shaharlararo"
+                  image="/go/svc_intercity.webp"
+                  badge={rides?.is_preview ? 'Sinov' : 'Yangi'}
+                />
+              )}
+              {marketOn && (
+                <ServiceIcon
+                  href="/market/"
+                  title="MilliyMarket"
+                  image="/go/svc_market.webp"
+                  badge="Yangi"
+                />
+              )}
+              {weddingCars.length > 0 && (
+                <ServiceIcon
+                  href="/toy-mashinalari/"
+                  title="To'y mashinalari"
+                  image="/go/svc_wedding.webp"
+                  badge="Yangi"
+                />
+              )}
+              {mastersOn && (
+                <ServiceIcon
+                  href="/ustalar/"
+                  title="Ustalar"
+                  image="/go/svc_masters.webp"
+                  badge="Yangi"
+                />
+              )}
+            </div>
+          )}
         {/* Ob-havo — faqat G'allaorol, shu sabab hududdan tashqarida chiqmaydi */}
         {!outsideArea && <WeatherStrip className="mt-4" />}
         {active.length > 0 && (
