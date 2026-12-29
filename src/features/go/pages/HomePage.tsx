@@ -108,7 +108,7 @@ function ServiceIcon({
   return (
     <Link
       href={href}
-      className="group flex w-[76px] shrink-0 flex-col items-center no-underline lg:w-[92px]"
+      className="group flex w-full max-w-[84px] flex-col items-center no-underline lg:w-[92px] lg:max-w-none lg:shrink-0"
     >
       <span className="relative block">
         <span className="block h-[68px] w-[68px] overflow-hidden rounded-[20px] shadow-[0_2px_10px_rgba(0,0,0,0.06)] lg:h-[84px] lg:w-[84px] lg:rounded-[24px]">
@@ -396,7 +396,7 @@ export default function HomePage() {
         {/* Boshqa xizmatlar — asosiy emas: kichik 3D ikonkalar qatori (keyin taksi va boshqalar ham shu yerga) */}
         {!outsideArea &&
           (marketOn || weddingCars.length > 0 || mastersOn || atmsOn || taxiOn || intercityOn) && (
-            <div className="no-scrollbar -mx-4 mt-2 flex gap-4 overflow-x-auto px-4 pb-1 pt-2 lg:mx-0 lg:mt-3 lg:gap-6 lg:px-0">
+            <div className="mt-2 grid grid-cols-4 justify-items-center gap-x-1 gap-y-3.5 pb-1 pt-2 lg:mt-3 lg:flex lg:flex-wrap lg:gap-x-6 lg:gap-y-5">
               {taxiOn && !outsideArea && (
                 <ServiceIcon
                   href="/taksi/"
