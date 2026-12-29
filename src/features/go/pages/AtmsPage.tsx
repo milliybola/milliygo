@@ -1,4 +1,4 @@
-import { Map, Placemark } from '@pbe/react-yandex-maps'
+import { Clusterer, Map, Placemark, useYMaps } from '@pbe/react-yandex-maps'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import FoodHeader from '../components/FoodHeader'
 import {
@@ -18,15 +18,23 @@ type Row = Atm & { distance: number | null }
 
 /** G'allaorol markazi — bankomat bo'lmaganda xarita shu yerda ochiladi */
 const TOWN: [number, number] = [40.0239, 67.5889]
-const MAP_CONTROLS = ['zoomControl', 'geolocationControl']
-/** Xaritadagi belgi: yashil tomchi ichida bankomat (tanlangani to'qroq va kattaroq) */
-const pinHref = (fill: string) =>
+const MAP_CONTROLS: string[] = []
+/** Xaritadagi belgi: oq doira, yashil hoshiya, ichida karta (tanlangani to'liq yashil va kattaroq) */
+const svgHref = (body: string) =>
   'data:image/svg+xml;charset=UTF-8,' +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="96" viewBox="0 0 40 48"><path d="M20 47C20 47 37 30.5 37 19A17 17 0 1 0 3 19C3 30.5 20 47 20 47Z" fill="${fill}" stroke="#fff" stroke-width="3"/><rect x="12.5" y="11" width="15" height="15" rx="3" fill="none" stroke="#fff" stroke-width="2"/><path d="M12.5 16.5h15" stroke="#fff" stroke-width="2"/><rect x="16" y="19.5" width="2.6" height="2.6" rx=".6" fill="#fff"/><rect x="21.4" y="19.5" width="2.6" height="2.6" rx=".6" fill="#fff"/></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="88" height="104" viewBox="0 0 44 52">${body}</svg>`
   )
-const PIN = pinHref('#16A34A')
-const PIN_ON = pinHref('#0B5D2A')
+const pinShape = (bg: string, ring: string) =>
+  `<path d="M15 37h14l-7 12z" fill="${ring}"/><circle cx="22" cy="21" r="17.5" fill="${bg}" stroke="${ring}" stroke-width="3"/>`
+const pinHref = (bg: string, ring: string, icon: string, stripe: string) =>
+  svgHref(
+    `${pinShape(bg, ring)}<rect x="12.5" y="14.5" width="19" height="13" rx="3" fill="${icon}"/><rect x="12.5" y="18" width="19" height="3" fill="${stripe}"/>`
+  )
+const PIN = pinHref('#fff', '#16A34A', '#16A34A', '#fff')
+const PIN_ON = pinHref('#15803D', '#0B5D2A', '#fff', '#15803D')
+/** Yaqin turgan bankomatlar birlashgan belgi — ichiga soni yoziladi */
+const CLUSTER = svgHref(pinShape('#fff', '#16A34A'))
 const BANK_COLORS = ['#0E9F6E', '#2563EB', '#D97706', '#DB2777', '#7C3AED', '#0891B2', '#DC2626']
 
 /** Bank nomidan doimiy rang va 1–2 harfli belgi («Asaka bank» → AB) */
@@ -123,6 +131,7 @@ function AtmsMap({
   user,
   mapRef,
   visible,
+  size,
 }: {
   rows: Row[]
   selected: string | null
@@ -131,7 +140,17 @@ function AtmsMap({
   mapRef: React.MutableRefObject<any>
   /** Telefonda «Ro'yxat» ochilganda xarita yashiriladi — qaytganda o'lchamini qayta oladi */
   visible: boolean
+  /** Xarita qutisining balandligi — o'zgarsa xarita yangi o'lchamga moslashadi */
+  size: number | null
 }) {
+  const ymaps = useYMaps(['templateLayoutFactory'])
+  const countLayout = useMemo(
+    () =>
+      ymaps?.templateLayoutFactory.createClass(
+        '<div style="width:44px;height:42px;text-align:center;font:800 15px/42px Arial,sans-serif;color:#15803D">{{ properties.geoObjects.length }}</div>'
+      ),
+    [ymaps]
+  )
   const state = useMemo(() => {
     const pts: [number, number][] = rows.map((a) => [a.latitude, a.longitude])
     if (pts.length === 0) return { center: TOWN, zoom: 14, controls: MAP_CONTROLS }
@@ -157,14 +176,13 @@ function AtmsMap({
 
   useEffect(() => {
     if (visible) mapRef.current?.container?.fitToViewport()
-  }, [visible, mapRef])
+  }, [visible, size, mapRef])
 
   return (
     <Map
       state={state as any}
       width="100%"
       height="100%"
-      modules={['control.ZoomControl', 'control.GeolocationControl']}
       options={
         {
           suppressMapOpenBlock: true,
@@ -174,26 +192,41 @@ function AtmsMap({
       }
       instanceRef={(m: any) => {
         mapRef.current = m
+        // Xarita qutining oxirgi o'lchamidan oldin yaratilgan bo'lishi mumkin
+        m?.container?.fitToViewport()
       }}
       onClick={() => onSelect(null)}
     >
       {user && <Placemark geometry={user} options={{ preset: 'islands#blueCircleDotIcon' }} />}
-      {rows.map((a) => (
-        <Placemark
-          key={a.uuid}
-          geometry={[a.latitude, a.longitude]}
-          properties={{ hintContent: a.bank }}
-          modules={['geoObject.addon.hint']}
-          options={{
-            iconLayout: 'default#image',
-            iconImageHref: a.uuid === selected ? PIN_ON : PIN,
-            iconImageSize: a.uuid === selected ? [48, 58] : [40, 48],
-            iconImageOffset: a.uuid === selected ? [-24, -56] : [-20, -46],
-            zIndex: a.uuid === selected ? 900 : 500,
-          }}
-          onClick={() => onSelect(a.uuid)}
-        />
-      ))}
+      <Clusterer
+        options={
+          {
+            clusterIcons: [{ href: CLUSTER, size: [44, 52], offset: [-22, -49] }],
+            ...(countLayout ? { clusterIconContentLayout: countLayout } : {}),
+            groupByCoordinates: false,
+            gridSize: 64,
+            zoomMargin: 60,
+            hasBalloon: false,
+          } as any
+        }
+      >
+        {rows.map((a) => (
+          <Placemark
+            key={a.uuid}
+            geometry={[a.latitude, a.longitude]}
+            properties={{ hintContent: a.bank }}
+            modules={['geoObject.addon.hint']}
+            options={{
+              iconLayout: 'default#image',
+              iconImageHref: a.uuid === selected ? PIN_ON : PIN,
+              iconImageSize: a.uuid === selected ? [52, 61] : [44, 52],
+              iconImageOffset: a.uuid === selected ? [-26, -58] : [-22, -49],
+              zIndex: a.uuid === selected ? 900 : 500,
+            }}
+            onClick={() => onSelect(a.uuid)}
+          />
+        ))}
+      </Clusterer>
     </Map>
   )
 }
@@ -295,6 +328,51 @@ function AtmCard({
   )
 }
 
+/** Telefonda xarita ekranning qolgan qismini to'liq egallaydi (pastda bo'sh joy qolmasin) */
+function useFillHeight(active: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [h, setH] = useState<number | null>(null)
+  useEffect(() => {
+    if (!active) return
+    const calc = () => {
+      const el = ref.current
+      if (!el || window.innerWidth >= 1024) return setH(null)
+      setH(
+        Math.max(
+          360,
+          Math.round(window.innerHeight - el.getBoundingClientRect().top - window.scrollY)
+        )
+      )
+    }
+    calc()
+    window.addEventListener('resize', calc)
+    return () => window.removeEventListener('resize', calc)
+  }, [active])
+  return [ref, h] as const
+}
+
+/** Xarita ustidagi dumaloq oq tugma (+, −, joylashuv) */
+function MapButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-[14px] border-0 bg-white text-[#111] shadow-[0_2px_12px_rgba(0,0,0,0.16)] active:bg-[#F2F3F5]"
+    >
+      {children}
+    </button>
+  )
+}
+
 /** /bankomatlar/ — Taomlar sahifasi uslubida: sarlavha, bank chiplari, eng yaqinidan boshlab ro'yxat */
 export default function AtmsPage() {
   const [bank, setBank] = useState<string | null>(null)
@@ -335,6 +413,11 @@ export default function AtmsPage() {
   }
 
   const sheetAtm = rows.find((r) => r.uuid === selected) || null
+  const [fillRef, fillH] = useFillHeight(ready && view === 'map')
+  const zoomBy = (d: number) => {
+    const m = mapRef.current
+    if (m) m.setZoom(m.getZoom() + d, { duration: 200, checkZoomRange: true })
+  }
 
   // «Mening joylashuvim»: saqlangan manzil bo'lsa o'sha, bo'lmasa telefon joylashuvi so'raladi
   const goToMe = () => {
@@ -468,9 +551,11 @@ export default function AtmsPage() {
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,340px)_1fr] lg:items-start lg:gap-5">
             <div
+              ref={fillRef}
+              style={fillH ? ({ '--atm-map-h': `${fillH}px` } as React.CSSProperties) : undefined}
               className={cx(
                 view === 'map' ? 'block' : 'hidden',
-                'relative -mx-4 h-[calc(100dvh-232px)] min-h-[380px] overflow-hidden bg-[#EEF1F4] lg:sticky lg:top-24 lg:order-2 lg:mx-0 lg:block lg:h-[calc(100vh-140px)] lg:min-h-[420px] lg:rounded-[20px] lg:border lg:border-solid lg:border-go-line'
+                'relative -mx-4 h-[var(--atm-map-h,calc(100dvh-232px))] min-h-[360px] overflow-hidden bg-[#EEF1F4] lg:sticky lg:top-24 lg:order-2 lg:mx-0 lg:block lg:h-[calc(100vh-140px)] lg:min-h-[420px] lg:rounded-[20px] lg:border lg:border-solid lg:border-go-line'
               )}
             >
               <AtmsMap
@@ -480,7 +565,35 @@ export default function AtmsPage() {
                 user={user || me}
                 mapRef={mapRef}
                 visible={view === 'map'}
+                size={fillH}
               />
+              <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
+                <MapButton label="Yaqinlashtirish" onClick={() => zoomBy(1)}>
+                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+                    <path
+                      d="M9 3v12M3 9h12"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </MapButton>
+                <MapButton label="Uzoqlashtirish" onClick={() => zoomBy(-1)}>
+                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+                    <path
+                      d="M3 9h12"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </MapButton>
+                <span className="hidden lg:block">
+                  <MapButton label="Mening joylashuvim" onClick={goToMe}>
+                    <IconNavigate size={18} className="text-[#2563EB]" />
+                  </MapButton>
+                </span>
+              </div>
               {sheetAtm ? (
                 <div className="absolute inset-x-2 bottom-2 z-10 lg:hidden">
                   <AtmCard atm={sheetAtm} nearest={false} selected sheet />
@@ -489,7 +602,7 @@ export default function AtmsPage() {
                 <button
                   type="button"
                   onClick={goToMe}
-                  className="absolute bottom-4 left-4 z-10 flex h-11 cursor-pointer items-center gap-2 rounded-full border-0 bg-white px-4 text-[0.875rem] font-[700] text-[#111] shadow-[0_4px_16px_rgba(0,0,0,0.16)] lg:hidden"
+                  className="absolute bottom-11 left-3 z-10 flex h-11 cursor-pointer items-center gap-2 rounded-full border-0 bg-white px-4 text-[0.875rem] font-[700] text-[#111] shadow-[0_4px_16px_rgba(0,0,0,0.16)] lg:hidden"
                 >
                   <IconNavigate size={17} className="text-[#2563EB]" />
                   Mening joylashuvim
