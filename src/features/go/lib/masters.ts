@@ -21,6 +21,8 @@ export interface Master {
   image: string | null
   images?: string[]
   description?: string
+  /** «2026-12-20» — ro'yxatga qo'shilgan kun (faqat usta sahifasida) */
+  member_since?: string
   has_telegram: boolean
 }
 
@@ -94,3 +96,33 @@ export const masterHref = (uuid: string) => `/ustalar/usta/?id=${uuid}`
 /** «12 yil tajriba» — yil ko'rsatilmagan bo'lsa bo'sh */
 export const masterExperience = (years: number | null | undefined) =>
   years ? `${years} yil tajriba` : ''
+
+/** «Sim tortish, rozetka, chiroq» → alohida belgilar (vergul, nuqta-vergul yoki yangi qator bo'yicha) */
+export const masterServices = (services: string | undefined) =>
+  (services || '')
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+
+const MONTHS = [
+  'yanvar',
+  'fevral',
+  'mart',
+  'aprel',
+  'may',
+  'iyun',
+  'iyul',
+  'avgust',
+  'sentabr',
+  'oktabr',
+  'noyabr',
+  'dekabr',
+]
+
+/** «2026-12-20» → «2026-yil dekabrdan» */
+export const masterSince = (iso: string | undefined) => {
+  const m = /^(\d{4})-(\d{2})/.exec(iso || '')
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined
+  return m && month ? `${m[1]}-yil ${month}dan` : ''
+}
