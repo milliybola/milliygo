@@ -23,6 +23,8 @@ function hidesBottomNav(pathname: string, hasId: boolean) {
   if (pathname.startsWith('/restaurant/') || pathname === '/restaurant') return true
   if (pathname === '/store' && hasId) return true
   if (pathname.startsWith('/store/')) return true
+  // Bankomatlar — xarita va ro'yxat; pastki menyu (savat va h.k.) bu yerda ortiqcha
+  if (pathname === '/bankomatlar' || pathname.startsWith('/bankomatlar/')) return true
   // MilliyMarket tovar sahifasi — o'z pastki paneli (narx + "Savatga")
   if (pathname.startsWith('/market/product')) return true
   return ['/orders/track'].some((p) => pathname === p || pathname.startsWith(p + '/'))
