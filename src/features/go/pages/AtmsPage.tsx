@@ -1,3 +1,4 @@
+import { TELEGRAM_BOT_URL } from '@/constants/env'
 import { Clusterer, Map, Placemark, useYMaps } from '@pbe/react-yandex-maps'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import FoodHeader from '../components/FoodHeader'
@@ -323,6 +324,16 @@ function AtmCard({
       >
         <IconNavigate size={18} />
         Yo&apos;l ko&apos;rsatish
+      </a>
+      {/* Bot ochiladi va sababni so'raydi; administrator tekshirib, kerak bo'lsa ro'yxatdan oladi */}
+      <a
+        href={`${TELEGRAM_BOT_URL}?start=atm_${atm.uuid}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="-mt-1 self-center text-[0.75rem] font-[600] text-[#9CA3AF] no-underline hover:text-[#6B7280]"
+      >
+        Ishlamayaptimi yoki xato bormi? Xabar bering
       </a>
     </div>
   )
