@@ -18,6 +18,15 @@ type Row = Atm & { distance: number | null }
 
 /** G'allaorol markazi — bankomat bo'lmaganda xarita shu yerda ochiladi */
 const TOWN: [number, number] = [40.0239, 67.5889]
+const MAP_CONTROLS = ['zoomControl', 'geolocationControl']
+/** Xaritadagi belgi: yashil tomchi ichida bankomat (tanlangani to'qroq va kattaroq) */
+const pinHref = (fill: string) =>
+  'data:image/svg+xml;charset=UTF-8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="96" viewBox="0 0 40 48"><path d="M20 47C20 47 37 30.5 37 19A17 17 0 1 0 3 19C3 30.5 20 47 20 47Z" fill="${fill}" stroke="#fff" stroke-width="3"/><rect x="12.5" y="11" width="15" height="15" rx="3" fill="none" stroke="#fff" stroke-width="2"/><path d="M12.5 16.5h15" stroke="#fff" stroke-width="2"/><rect x="16" y="19.5" width="2.6" height="2.6" rx=".6" fill="#fff"/><rect x="21.4" y="19.5" width="2.6" height="2.6" rx=".6" fill="#fff"/></svg>`
+  )
+const PIN = pinHref('#16A34A')
+const PIN_ON = pinHref('#0B5D2A')
 const BANK_COLORS = ['#0E9F6E', '#2563EB', '#D97706', '#DB2777', '#7C3AED', '#0891B2', '#DC2626']
 
 /** Bank nomidan doimiy rang va 1–2 harfli belgi («Asaka bank» → AB) */
@@ -46,23 +55,87 @@ function Tag({ children, green }: { children: React.ReactNode; green?: boolean }
   )
 }
 
+/** Katta ekrandagi chap ro'yxat qatori: bank belgisi, nomi, soni; tanlangani yashil fonda */
+function BankRow({
+  name,
+  count,
+  on,
+  badge,
+  onClick,
+}: {
+  name: string
+  count: number
+  on: boolean
+  badge?: { color: string; letters: string }
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cx(
+        'flex w-full cursor-pointer items-center gap-3 rounded-[14px] border-0 px-2 py-2 text-left transition-colors',
+        on ? 'bg-[#E8F7EE]' : 'bg-transparent hover:bg-[#F5F6F8]'
+      )}
+    >
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[0.75rem] font-[900] text-white"
+        style={{ background: badge ? badge.color : '#15803D' }}
+      >
+        {badge ? (
+          badge.letters
+        ) : (
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+            {[2, 10].map((y) =>
+              [2, 10].map((x) => (
+                <rect key={`${x}-${y}`} x={x} y={y} width="6" height="6" rx="1.6" fill="#fff" />
+              ))
+            )}
+          </svg>
+        )}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[0.906rem] font-[700] text-[#111]">{name}</span>
+      {on ? (
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-go-green">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
+            <path
+              d="M2.5 6.3l2.3 2.3 4.7-5"
+              stroke="#fff"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      ) : (
+        <span className="shrink-0 text-[0.781rem] font-[600] text-[#9CA3AF]">{count}</span>
+      )}
+    </button>
+  )
+}
+
 /** Xarita: har bir bankomat belgisi, mijozning o'zi; belgi bosilsa o'sha karta tanlanadi */
 function AtmsMap({
   rows,
   selected,
   onSelect,
   user,
+  mapRef,
+  visible,
 }: {
   rows: Row[]
   selected: string | null
-  onSelect: (uuid: string) => void
+  onSelect: (uuid: string | null) => void
   user: [number, number] | null
+  mapRef: React.MutableRefObject<any>
+  /** Telefonda «Ro'yxat» ochilganda xarita yashiriladi — qaytganda o'lchamini qayta oladi */
+  visible: boolean
 }) {
-  const mapRef = useRef<any>(null)
   const state = useMemo(() => {
     const pts: [number, number][] = rows.map((a) => [a.latitude, a.longitude])
-    if (pts.length === 0) return { center: TOWN, zoom: 14, controls: [] as string[] }
-    if (pts.length === 1) return { center: pts[0], zoom: 16, controls: [] as string[] }
+    if (pts.length === 0) return { center: TOWN, zoom: 14, controls: MAP_CONTROLS }
+    if (pts.length === 1) return { center: pts[0], zoom: 16, controls: MAP_CONTROLS }
     const lats = pts.map((p) => p[0])
     const lngs = pts.map((p) => p[1])
     return {
@@ -71,7 +144,7 @@ function AtmsMap({
         [Math.max(...lats), Math.max(...lngs)],
       ],
       margin: 48,
-      controls: [] as string[],
+      controls: MAP_CONTROLS,
     }
   }, [rows])
 
@@ -80,13 +153,18 @@ function AtmsMap({
     const a = rows.find((r) => r.uuid === selected)
     if (a && mapRef.current)
       mapRef.current.panTo([a.latitude, a.longitude], { duration: 350, flying: false })
-  }, [selected, rows])
+  }, [selected, rows, mapRef])
+
+  useEffect(() => {
+    if (visible) mapRef.current?.container?.fitToViewport()
+  }, [visible, mapRef])
 
   return (
     <Map
       state={state as any}
       width="100%"
       height="100%"
+      modules={['control.ZoomControl', 'control.GeolocationControl']}
       options={
         {
           suppressMapOpenBlock: true,
@@ -97,6 +175,7 @@ function AtmsMap({
       instanceRef={(m: any) => {
         mapRef.current = m
       }}
+      onClick={() => onSelect(null)}
     >
       {user && <Placemark geometry={user} options={{ preset: 'islands#blueCircleDotIcon' }} />}
       {rows.map((a) => (
@@ -106,8 +185,10 @@ function AtmsMap({
           properties={{ hintContent: a.bank }}
           modules={['geoObject.addon.hint']}
           options={{
-            preset:
-              a.uuid === selected ? 'islands#darkGreenMoneyIcon' : 'islands#greenMoneyCircleIcon',
+            iconLayout: 'default#image',
+            iconImageHref: a.uuid === selected ? PIN_ON : PIN,
+            iconImageSize: a.uuid === selected ? [48, 58] : [40, 48],
+            iconImageOffset: a.uuid === selected ? [-24, -56] : [-20, -46],
             zIndex: a.uuid === selected ? 900 : 500,
           }}
           onClick={() => onSelect(a.uuid)}
@@ -123,25 +204,34 @@ function AtmCard({
   nearest,
   selected,
   onSelect,
+  sheet,
 }: {
   atm: Row
   nearest: boolean
   selected: boolean
-  onSelect: () => void
+  onSelect?: () => void
+  /** Telefonda xarita ustidan chiqadigan pastki karta */
+  sheet?: boolean
 }) {
   const hours = atmHours(atm)
   const badge = bankBadge(atm.bank)
   return (
     <div
-      id={`atm-${atm.uuid}`}
+      id={sheet ? undefined : `atm-${atm.uuid}`}
       onClick={onSelect}
       className={cx(
-        'flex min-w-0 cursor-pointer scroll-mt-24 flex-col gap-3 rounded-[20px] border border-solid bg-white p-4 transition-shadow',
-        selected
-          ? 'border-go-green shadow-[0_6px_20px_rgba(21,128,61,0.14)]'
-          : 'border-go-line shadow-[0_1px_4px_rgba(0,0,0,0.04)]'
+        'flex min-w-0 scroll-mt-24 flex-col gap-3 border border-solid bg-white p-4 transition-shadow',
+        sheet
+          ? 'rounded-[24px] border-transparent pt-2.5 shadow-[0_-6px_28px_rgba(0,0,0,0.16)]'
+          : 'cursor-pointer rounded-[20px]',
+        sheet
+          ? ''
+          : selected
+            ? 'border-go-green shadow-[0_6px_20px_rgba(21,128,61,0.14)]'
+            : 'border-go-line shadow-[0_1px_4px_rgba(0,0,0,0.04)]'
       )}
     >
+      {sheet && <span className="mx-auto block h-1 w-10 rounded-full bg-[#D5D8DD]" />}
       <div className="flex items-center gap-3">
         <span
           className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] text-[1rem] font-[900] tracking-[0.3px] text-white"
@@ -209,6 +299,10 @@ function AtmCard({
 export default function AtmsPage() {
   const [bank, setBank] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  // Telefonda ikki ko'rinish: xarita (asosiy) va ro'yxat. Katta ekranda ikkalasi yonma-yon
+  const [view, setView] = useState<'map' | 'list'>('map')
+  const mapRef = useRef<any>(null)
+  const [me, setMe] = useState<[number, number] | null>(null)
   const { lat, lng, hasLocation } = useUserLocation()
   const q = useAtms()
   const banks = q.data?.banks || []
@@ -234,13 +328,33 @@ export default function AtmsPage() {
   const ready = !q.isLoading && !q.isError && rows.length > 0
 
   // Xaritadagi belgi bosilganda o'sha karta ko'rinadigan joyga keladi
-  const pickFromMap = (uuid: string) => {
+  const pickFromMap = (uuid: string | null) => {
     setSelected(uuid)
+    if (!uuid) return
     document.getElementById(`atm-${uuid}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }
 
+  const sheetAtm = rows.find((r) => r.uuid === selected) || null
+
+  // «Mening joylashuvim»: saqlangan manzil bo'lsa o'sha, bo'lmasa telefon joylashuvi so'raladi
+  const goToMe = () => {
+    const go = (pt: [number, number]) =>
+      mapRef.current?.setCenter(pt, 16, { duration: 350, checkZoomRange: true })
+    if (user) return go(user)
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const pt: [number, number] = [pos.coords.latitude, pos.coords.longitude]
+        setMe(pt)
+        go(pt)
+      },
+      () => undefined,
+      { enableHighAccuracy: true, timeout: 10000 }
+    )
+  }
+
   return (
-    <div className="pb-8">
+    <div className={cx(view === 'map' && ready ? 'pb-0' : 'pb-8', 'lg:pb-8')}>
       <FoodHeader title="Bankomatlar" />
 
       <Page className="pt-2.5 lg:pt-6">
@@ -254,8 +368,46 @@ export default function AtmsPage() {
         </p>
       </Page>
 
-      {banks.length > 1 && (
-        <div className="mx-auto w-full max-w-[720px] pt-3 lg:max-w-[1180px] lg:px-6">
+      {ready && (
+        <div className="mx-auto grid w-full max-w-[720px] grid-cols-2 gap-2 px-4 pt-3 lg:hidden">
+          {(
+            [
+              ['map', 'Xarita'],
+              ['list', "Ro'yxat"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setView(key)}
+              className={cx(
+                'flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-solid text-[0.906rem] font-[800] transition-colors',
+                view === key
+                  ? 'border-[#BDE5CB] bg-[#E3F6EA] text-go-green'
+                  : 'border-go-line bg-white text-[#111]'
+              )}
+            >
+              {key === 'map' ? (
+                <IconPin size={17} />
+              ) : (
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
+                  <path
+                    d="M6.5 4.5h9M6.5 9h9M6.5 13.5h9M2.6 4.5h.01M2.6 9h.01M2.6 13.5h.01"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              )}
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {banks.length > 1 && view === 'list' && (
+        <div className="mx-auto w-full max-w-[720px] pt-3 lg:hidden">
           <div className="no-scrollbar flex h-10 gap-2 overflow-x-auto px-4 lg:px-0">
             <button
               type="button"
@@ -296,7 +448,7 @@ export default function AtmsPage() {
 
       <Page className="mt-4">
         {q.isLoading ? (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,420px)_1fr]">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,340px)_1fr]">
             <Skeleton className="h-[240px] rounded-[20px] lg:order-2 lg:h-[520px]" />
             <div className="flex flex-col gap-3">
               {[0, 1].map((i) => (
@@ -314,11 +466,60 @@ export default function AtmsPage() {
         ) : !ready ? (
           <EmptyState emoji="🏧" title="Hozircha bankomat yo'q" text="Tez orada qo'shiladi." />
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,420px)_1fr] lg:items-start lg:gap-5">
-            <div className="h-[240px] overflow-hidden rounded-[20px] border border-solid border-go-line bg-[#EEF1F4] lg:sticky lg:top-24 lg:order-2 lg:h-[calc(100vh-140px)] lg:min-h-[420px]">
-              <AtmsMap rows={rows} selected={selected} onSelect={pickFromMap} user={user} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,340px)_1fr] lg:items-start lg:gap-5">
+            <div
+              className={cx(
+                view === 'map' ? 'block' : 'hidden',
+                'relative -mx-4 h-[calc(100dvh-232px)] min-h-[380px] overflow-hidden bg-[#EEF1F4] lg:sticky lg:top-24 lg:order-2 lg:mx-0 lg:block lg:h-[calc(100vh-140px)] lg:min-h-[420px] lg:rounded-[20px] lg:border lg:border-solid lg:border-go-line'
+              )}
+            >
+              <AtmsMap
+                rows={rows}
+                selected={selected}
+                onSelect={pickFromMap}
+                user={user || me}
+                mapRef={mapRef}
+                visible={view === 'map'}
+              />
+              {sheetAtm ? (
+                <div className="absolute inset-x-2 bottom-2 z-10 lg:hidden">
+                  <AtmCard atm={sheetAtm} nearest={false} selected sheet />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={goToMe}
+                  className="absolute bottom-4 left-4 z-10 flex h-11 cursor-pointer items-center gap-2 rounded-full border-0 bg-white px-4 text-[0.875rem] font-[700] text-[#111] shadow-[0_4px_16px_rgba(0,0,0,0.16)] lg:hidden"
+                >
+                  <IconNavigate size={17} className="text-[#2563EB]" />
+                  Mening joylashuvim
+                </button>
+              )}
             </div>
-            <div className="flex flex-col gap-3">
+            <div className={cx(view === 'list' ? 'flex' : 'hidden', 'flex-col gap-3 lg:flex')}>
+              {banks.length > 1 && (
+                <div className="hidden rounded-[20px] border border-solid border-go-line bg-white p-3 lg:block">
+                  <div className="px-2 pb-2 pt-1 text-[0.938rem] font-[800] text-[#111]">
+                    Banklar
+                  </div>
+                  <BankRow
+                    name="Barchasi"
+                    count={q.data?.atms.length || 0}
+                    on={!bank}
+                    onClick={() => setBank(null)}
+                  />
+                  {banks.map((b) => (
+                    <BankRow
+                      key={b.name}
+                      name={b.name}
+                      count={b.count}
+                      on={b.name === bank}
+                      badge={bankBadge(b.name)}
+                      onClick={() => setBank(b.name)}
+                    />
+                  ))}
+                </div>
+              )}
               {rows.map((a, i) => (
                 <AtmCard
                   key={a.uuid}
