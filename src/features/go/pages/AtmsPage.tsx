@@ -20,22 +20,14 @@ type Row = Atm & { distance: number | null }
 /** G'allaorol markazi — bankomat bo'lmaganda xarita shu yerda ochiladi */
 const TOWN: [number, number] = [40.0239, 67.5889]
 const MAP_CONTROLS: string[] = []
-/** Xaritadagi belgi: oq doira, yashil hoshiya, ichida karta (tanlangani to'liq yashil va kattaroq) */
-const svgHref = (body: string) =>
+/** Xaritadagi belgi: polda turadigan haqiqiy bankomat rasmi, tagi aynan nuqtada turadi (tanlangani kattaroq) */
+const PIN = '/go/atm_pin.png'
+/** Yaqin turgan bankomatlar birlashgan belgi: yashil doira, ichiga soni yoziladi */
+const CLUSTER =
   'data:image/svg+xml;charset=UTF-8,' +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="88" height="104" viewBox="0 0 44 52">${body}</svg>`
+    '<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" fill="#15803D" stroke="#fff" stroke-width="3"/></svg>'
   )
-const pinShape = (bg: string, ring: string) =>
-  `<path d="M15 37h14l-7 12z" fill="${ring}"/><circle cx="22" cy="21" r="17.5" fill="${bg}" stroke="${ring}" stroke-width="3"/>`
-const pinHref = (bg: string, ring: string, icon: string, stripe: string) =>
-  svgHref(
-    `${pinShape(bg, ring)}<rect x="12.5" y="14.5" width="19" height="13" rx="3" fill="${icon}"/><rect x="12.5" y="18" width="19" height="3" fill="${stripe}"/>`
-  )
-const PIN = pinHref('#fff', '#16A34A', '#16A34A', '#fff')
-const PIN_ON = pinHref('#15803D', '#0B5D2A', '#fff', '#15803D')
-/** Yaqin turgan bankomatlar birlashgan belgi — ichiga soni yoziladi */
-const CLUSTER = svgHref(pinShape('#fff', '#16A34A'))
 const BANK_COLORS = ['#0E9F6E', '#2563EB', '#D97706', '#DB2777', '#7C3AED', '#0891B2', '#DC2626']
 
 /** Bank nomidan doimiy rang va 1–2 harfli belgi («Asaka bank» → AB) */
@@ -148,7 +140,7 @@ function AtmsMap({
   const countLayout = useMemo(
     () =>
       ymaps?.templateLayoutFactory.createClass(
-        '<div style="width:44px;height:42px;text-align:center;font:800 15px/42px Arial,sans-serif;color:#15803D">{{ properties.geoObjects.length }}</div>'
+        '<div style="width:44px;height:44px;text-align:center;font:800 16px/44px Arial,sans-serif;color:#fff">{{ properties.geoObjects.length }}</div>'
       ),
     [ymaps]
   )
@@ -202,7 +194,7 @@ function AtmsMap({
       <Clusterer
         options={
           {
-            clusterIcons: [{ href: CLUSTER, size: [44, 52], offset: [-22, -49] }],
+            clusterIcons: [{ href: CLUSTER, size: [44, 44], offset: [-22, -22] }],
             ...(countLayout ? { clusterIconContentLayout: countLayout } : {}),
             groupByCoordinates: false,
             gridSize: 64,
@@ -219,9 +211,9 @@ function AtmsMap({
             modules={['geoObject.addon.hint']}
             options={{
               iconLayout: 'default#image',
-              iconImageHref: a.uuid === selected ? PIN_ON : PIN,
-              iconImageSize: a.uuid === selected ? [52, 61] : [44, 52],
-              iconImageOffset: a.uuid === selected ? [-26, -58] : [-22, -49],
+              iconImageHref: PIN,
+              iconImageSize: a.uuid === selected ? [50, 95] : [38, 72],
+              iconImageOffset: a.uuid === selected ? [-25, -89] : [-19, -68],
               zIndex: a.uuid === selected ? 900 : 500,
             }}
             onClick={() => onSelect(a.uuid)}
@@ -362,7 +354,7 @@ function useFillHeight(active: boolean) {
   return [ref, h] as const
 }
 
-/** Xarita ustidagi dumaloq oq tugma (+, −, joylashuv) */
+/** Xarita ustidagi to'q dumaloq tugma (+, −, joylashuv) */
 function MapButton({
   label,
   onClick,
@@ -377,7 +369,7 @@ function MapButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-[14px] border-0 bg-white text-[#111] shadow-[0_2px_12px_rgba(0,0,0,0.16)] active:bg-[#F2F3F5]"
+      className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border-0 bg-[#1B1F27] text-white shadow-[0_3px_12px_rgba(0,0,0,0.3)] active:bg-[#2B303A]"
     >
       {children}
     </button>
@@ -578,7 +570,7 @@ export default function AtmsPage() {
                 visible={view === 'map'}
                 size={fillH}
               />
-              <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
+              <div className="absolute right-3 top-3 z-10 flex flex-col gap-2.5">
                 <MapButton label="Yaqinlashtirish" onClick={() => zoomBy(1)}>
                   <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
                     <path
@@ -599,25 +591,23 @@ export default function AtmsPage() {
                     />
                   </svg>
                 </MapButton>
-                <span className="hidden lg:block">
-                  <MapButton label="Mening joylashuvim" onClick={goToMe}>
-                    <IconNavigate size={18} className="text-[#2563EB]" />
-                  </MapButton>
-                </span>
+                <MapButton label="Mening joylashuvim" onClick={goToMe}>
+                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
+                    <circle cx="10" cy="10" r="5.5" stroke="currentColor" strokeWidth="1.8" />
+                    <circle cx="10" cy="10" r="1.8" fill="currentColor" />
+                    <path
+                      d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </MapButton>
               </div>
-              {sheetAtm ? (
+              {sheetAtm && (
                 <div className="absolute inset-x-2 bottom-2 z-10 lg:hidden">
                   <AtmCard atm={sheetAtm} nearest={false} selected sheet />
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={goToMe}
-                  className="absolute bottom-11 left-3 z-10 flex h-11 cursor-pointer items-center gap-2 rounded-full border-0 bg-white px-4 text-[0.875rem] font-[700] text-[#111] shadow-[0_4px_16px_rgba(0,0,0,0.16)] lg:hidden"
-                >
-                  <IconNavigate size={17} className="text-[#2563EB]" />
-                  Mening joylashuvim
-                </button>
               )}
             </div>
             <div className={cx(view === 'list' ? 'flex' : 'hidden', 'flex-col gap-3 lg:flex')}>
